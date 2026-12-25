@@ -1,30 +1,40 @@
 """FastAPI + WebSocket server for Antakshari AI."""
 from __future__ import annotations
 
+import asyncio
+import logging
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, AsyncIterator, Dict, List, Optional, Set, Tuple
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .game import GameManager
+from .game import GameManager, Player, Room
 from .sarvam_client import LANGUAGE_LABELS, SarvamClient
 
-app = FastAPI(title="Antakshri AI — Multilingual Sarvam Party Game", version="1.0.0")
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+logger = logging.getLogger("antakshri")
+MAX_AUDIO_BYTES = 5 * 1024 * 1024
+AI_THINKING_SECONDS = 1.5
 
 sarvam = SarvamClient()
 manager = GameManager(sarvam)
+_tasks: Set["asyncio.Task[Any]"] = set()
+
+
+def run_later(coro: Any) -> None:
+    """Run in the background, keeping a reference so the task isn't collected."""
+    task = asyncio.create_task(coro)
+    _tasks.add(task)
+    task.add_done_callback(_finish_task)
+
+
+def _finish_task(task: "asyncio.Task[Any]") -> None:
+    _tasks.discard(task)
+    if not task.cancelled() and task.exception():
+        logger.error("Background task failed", exc_info=task.exception())
 
 
 class ConnectionHub:
@@ -39,25 +49,72 @@ class ConnectionHub:
         conns = self.rooms.get(room_code, [])
         if ws in conns:
             conns.remove(ws)
+        if not conns:
+            self.rooms.pop(room_code, None)
 
     async def broadcast(self, room_code: str, payload: Dict[str, Any]) -> None:
-        dead: List[WebSocket] = []
-        for ws in self.rooms.get(room_code, []):
+        for ws in list(self.rooms.get(room_code, [])):
             try:
                 await ws.send_json(payload)
             except Exception:
-                dead.append(ws)
-        for ws in dead:
-            self.disconnect(room_code, ws)
+                self.disconnect(room_code, ws)
 
 
 hub = ConnectionHub()
+
+
+async def send_room(room: Room) -> None:
+    await hub.broadcast(room.code, {"type": "room_update", "room": room.to_dict()})
+
+
+async def publish(room: Room, result: Dict[str, Any]) -> None:
+    """Tell everyone about a turn, then start whatever follows from it."""
+    await hub.broadcast(room.code, {"type": "turn_result", **result})
+    if result.get("song_id"):
+        run_later(fill_song_card(room, result["song_id"]))
+    if room.current_player and room.current_player.is_ai and not room.winner_id:
+        run_later(ai_turn(room))
+
+
+async def fill_song_card(room: Room, song_id: str) -> None:
+    if await manager.add_song_card(room, song_id):
+        await send_room(room)
+
+
+async def ai_turn(room: Room) -> None:
+    await asyncio.sleep(AI_THINKING_SECONDS)
+    result = await manager.play_ai_turn(room)
+    if result:
+        await publish(room, result)
+
+
+async def turn_clock() -> None:
+    """Pass the mic when a turn runs out."""
+    while True:
+        await asyncio.sleep(1)
+        for room in list(manager.rooms.values()):
+            try:
+                if manager.expired(room):
+                    await publish(room, manager.pass_turn(room, timed_out=True))
+            except Exception:
+                logger.exception("Turn clock failed for a room")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    clock = asyncio.create_task(turn_clock())
+    yield
+    clock.cancel()
+
+
+app = FastAPI(title="Antakshri AI — Multilingual Sarvam Party Game", version="2.0.0", lifespan=lifespan)
 
 
 class CreateRoomRequest(BaseModel):
     host_name: str
     language_code: str = "hi-IN"
     avatar: Optional[str] = None
+    mode: str = "group"
 
 
 class JoinRoomRequest(BaseModel):
@@ -67,113 +124,158 @@ class JoinRoomRequest(BaseModel):
 
 
 class SingTextRequest(BaseModel):
-    player_id: str
     translit_text: str
     language_code: str = "unknown"
 
 
+def need_room(room_code: str) -> Room:
+    room = manager.get_room(room_code)
+    if not room:
+        raise HTTPException(status_code=404, detail="Room not found! Check the room code.")
+    return room
+
+
+def need_player(room_code: str, token: Optional[str]) -> Tuple[Room, Player]:
+    """Players prove who they are with the private token they got on joining."""
+    room = need_room(room_code)
+    player = next((p for p in room.humans if token and p.token == token), None)
+    if not player:
+        raise HTTPException(status_code=403, detail="You're not in this room. Join again!")
+    return room, player
+
+
+def joined(room: Room, player: Player) -> Dict[str, Any]:
+    return {"room": room.to_dict(), "player": player.to_dict(), "token": player.token}
+
+
 @app.get("/api/health")
 def health() -> Dict[str, Any]:
-    return {
-        "ok": True,
-        "sarvam": sarvam.status,
-        "languages": LANGUAGE_LABELS,
-    }
+    return {"ok": True, "sarvam": sarvam.status, "languages": LANGUAGE_LABELS, "songs": len(manager.bank.songs)}
 
 
 @app.post("/api/rooms")
-def create_room(body: CreateRoomRequest) -> Dict[str, Any]:
-    room, host = manager.create_room(body.host_name, body.language_code, body.avatar)
-    return {
-        "room": room.to_dict(),
-        "player": host.to_dict(),
-    }
+async def create_room(body: CreateRoomRequest) -> Dict[str, Any]:
+    if body.mode not in ("group", "solo"):
+        raise HTTPException(status_code=422, detail="Mode must be group or solo")
+    return joined(*manager.create_room(body.host_name, body.language_code, body.avatar, body.mode))
 
 
 @app.get("/api/rooms/{room_code}")
-def get_room(room_code: str) -> Dict[str, Any]:
-    room = manager.get_room(room_code)
-    if not room:
-        raise HTTPException(status_code=404, detail="Room not found")
-    return {"room": room.to_dict()}
+async def get_room(room_code: str, x_player_token: Optional[str] = Header(None)) -> Dict[str, Any]:
+    if x_player_token:
+        return joined(*need_player(room_code, x_player_token))
+    return {"room": need_room(room_code).to_dict()}
 
 
 @app.post("/api/rooms/{room_code}/join")
 async def join_room(room_code: str, body: JoinRoomRequest) -> Dict[str, Any]:
+    need_room(room_code)
     room, player = manager.join_room(room_code, body.player_name, body.language_code, body.avatar)
     if not room or not player:
-        raise HTTPException(status_code=404, detail="Room not found! Check the room code.")
-    payload = {"type": "room_update", "room": room.to_dict()}
-    await hub.broadcast(room.code, payload)
-    return {"room": room.to_dict(), "player": player.to_dict()}
+        raise HTTPException(status_code=409, detail="This room is full or is a solo game.")
+    await send_room(room)
+    return joined(room, player)
+
+
+@app.post("/api/rooms/{room_code}/leave")
+async def leave_room(room_code: str, x_player_token: Optional[str] = Header(None)) -> Dict[str, Any]:
+    room, player = need_player(room_code, x_player_token)
+    manager.leave_room(room, player)
+    await send_room(room)
+    return {"ok": True}
 
 
 @app.post("/api/rooms/{room_code}/sing-text")
-async def sing_text(room_code: str, body: SingTextRequest) -> Dict[str, Any]:
-    room = manager.get_room(room_code)
-    if not room:
-        raise HTTPException(status_code=404, detail="Room not found")
-    player = room.find_player(body.player_id)
-    if not player:
-        raise HTTPException(status_code=404, detail="Player not found in room")
-
-    result = await manager.process_turn(
-        room=room,
-        player=player,
-        translit_text=body.translit_text,
-        detected_language=body.language_code,
-    )
-    await hub.broadcast(room.code, {"type": "turn_result", **result})
+async def sing_text(
+    room_code: str, body: SingTextRequest, x_player_token: Optional[str] = Header(None)
+) -> Dict[str, Any]:
+    room, player = need_player(room_code, x_player_token)
+    result = await manager.process_turn(room, player, body.translit_text, body.language_code)
+    await publish_turn(room, result)
     return result
+
+
+@app.post("/api/rooms/{room_code}/recording")
+async def recording(room_code: str, x_player_token: Optional[str] = Header(None)) -> Dict[str, Any]:
+    room, player = need_player(room_code, x_player_token)
+    manager.recording(room, player)
+    await send_room(room)
+    return {"ok": True}
 
 
 @app.post("/api/rooms/{room_code}/sing-audio")
 async def sing_audio(
     room_code: str,
-    player_id: str = Form(...),
     language_code: str = Form("unknown"),
     audio: UploadFile = File(...),
+    x_player_token: Optional[str] = Header(None),
 ) -> Dict[str, Any]:
-    room = manager.get_room(room_code)
-    if not room:
-        raise HTTPException(status_code=404, detail="Room not found")
-    player = room.find_player(player_id)
-    if not player:
-        raise HTTPException(status_code=404, detail="Player not found in room")
+    room, player = need_player(room_code, x_player_token)
 
-    audio_bytes = await audio.read()
-    stt = await sarvam.transcribe_audio(
-        audio_bytes=audio_bytes,
-        filename=audio.filename or "singing.webm",
-        content_type=audio.content_type or "audio/webm",
-        language_code=language_code or "unknown",
-    )
+    def failed(message: str) -> Dict[str, Any]:
+        return {"accepted": False, "gate_failed": "audio", "message": message, "room": room.to_dict()}
+
+    if room.current_player is not player or room.busy:
+        return failed("Hold the mic! It's not your turn yet.")
+    audio_bytes = await audio.read(MAX_AUDIO_BYTES + 1)
+    if len(audio_bytes) > MAX_AUDIO_BYTES:
+        return failed("That recording is too big. Sing one short line.")
+
+    room.busy = True  # stops the clock while Saaras listens
+    try:
+        stt = await sarvam.transcribe_audio(
+            audio_bytes=audio_bytes,
+            filename=audio.filename or "singing.webm",
+            content_type=(audio.content_type or "audio/webm").split(";")[0],
+            language_code=language_code or "unknown",
+        )
+    except Exception as exc:
+        logger.warning("Saaras failed: %s: %s", type(exc).__name__, exc)
+        return failed("Saaras couldn't process that recording. Try again!")
+    finally:
+        room.busy = False
 
     if stt.get("error") and not stt.get("transcript"):
-        return {
-            "accepted": False,
-            "gate_failed": "mock_audio",
-            "message": stt["error"],
-            "room": room.to_dict(),
-        }
+        return failed(stt["error"])
+    result = await manager.process_turn(room, player, stt.get("transcript", ""), stt.get("language_code", language_code))
+    await publish_turn(room, result)
+    return result
 
-    result = await manager.process_turn(
-        room=room,
-        player=player,
-        translit_text=stt.get("transcript", ""),
-        detected_language=stt.get("language_code", language_code),
-    )
-    await hub.broadcast(room.code, {"type": "turn_result", **result})
+
+async def publish_turn(room: Room, result: Dict[str, Any]) -> None:
+    # Someone tapping out of turn is their own problem, not news for the room.
+    if result.get("gate_failed") not in ("turn", "busy", "finished"):
+        await publish(room, result)
+
+
+@app.post("/api/rooms/{room_code}/hint")
+async def hint(room_code: str, x_player_token: Optional[str] = Header(None)) -> Dict[str, Any]:
+    room, player = need_player(room_code, x_player_token)
+    result = await manager.give_hint(room, player)
+    await send_room(room)
     return result
 
 
 @app.post("/api/rooms/{room_code}/skip")
-async def skip_turn(room_code: str) -> Dict[str, Any]:
-    room = manager.get_room(room_code)
-    if not room:
-        raise HTTPException(status_code=404, detail="Room not found")
-    result = manager.skip_turn(room)
-    await hub.broadcast(room.code, {"type": "turn_result", **result})
+async def skip_turn(room_code: str, x_player_token: Optional[str] = Header(None)) -> Dict[str, Any]:
+    room, player = need_player(room_code, x_player_token)
+    # The host may also move things along if someone goes quiet before the clock starts.
+    if room.current_player is not player and room.humans[0] is not player:
+        raise HTTPException(status_code=403, detail="Only the player on the mic can pass.")
+    if room.busy or room.winner_id or room.current_player.is_ai:
+        raise HTTPException(status_code=409, detail="Can't pass right now.")
+    result = manager.pass_turn(room)
+    await publish(room, result)
+    return result
+
+
+@app.post("/api/rooms/{room_code}/restart")
+async def restart(room_code: str, x_player_token: Optional[str] = Header(None)) -> Dict[str, Any]:
+    room, _ = need_player(room_code, x_player_token)
+    if not room.winner_id:
+        raise HTTPException(status_code=409, detail="Finish this game first!")
+    result = manager.restart(room)
+    await publish(room, result)
     return result
 
 
@@ -184,16 +286,18 @@ async def room_ws(ws: WebSocket, room_code: str) -> None:
         await ws.close(code=1008)
         return
     await hub.connect(room.code, ws)
-    await ws.send_json({"type": "room_update", "room": room.to_dict()})
     try:
+        await ws.send_json({"type": "room_update", "room": room.to_dict()})
         while True:
             await ws.receive_text()
     except WebSocketDisconnect:
+        pass
+    finally:
         hub.disconnect(room.code, ws)
 
 
-# Serve built React frontend from the same service in production (single URL + zero CORS issues).
-FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+# Serve the built React frontend from the same service (single URL, no CORS needed).
+FRONTEND_DIST = (Path(__file__).resolve().parent.parent / "frontend" / "dist").resolve()
 if (FRONTEND_DIST / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="assets")
 
@@ -202,8 +306,9 @@ if (FRONTEND_DIST / "assets").is_dir():
 def serve_spa(full_path: str) -> Any:
     if full_path.startswith(("api/", "ws/")):
         raise HTTPException(status_code=404, detail="Not found")
-    candidate = FRONTEND_DIST / full_path
-    if full_path and candidate.is_file():
+    candidate = (FRONTEND_DIST / full_path).resolve()
+    # "../" in the URL must never reach files outside the built site.
+    if FRONTEND_DIST in candidate.parents and candidate.is_file():
         return FileResponse(str(candidate))
     index_file = FRONTEND_DIST / "index.html"
     if index_file.is_file():

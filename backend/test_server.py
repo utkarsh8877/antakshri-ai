@@ -1,0 +1,269 @@
+"""Tests for the song list, the AI modes, the HTTP API and Sarvam failures."""
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+import unittest
+from unittest import mock
+
+import httpx
+from fastapi.testclient import TestClient
+
+from backend import main, sarvam_client
+from backend.dedup import find_duplicate_song
+from backend.game import MAX_HINTS, WIN_SCORE, GameManager
+from backend.phonetics import get_first_sound, get_last_sound, sounds_match
+from backend.sarvam_client import SarvamClient
+from backend.songbank import SongBank
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def mock_manager() -> GameManager:
+    sarvam = SarvamClient()
+    sarvam.mock_mode = True
+    return GameManager(sarvam)
+
+
+class TestSounds(unittest.TestCase):
+    def test_last_sounds(self) -> None:
+        cases = {"piya": "Y", "gaye": "Y", "achha": "CH", "rang": "G", "baby": "B", "hai": "H", "gale": "L"}
+        for word, sound in cases.items():
+            self.assertEqual(get_last_sound(word)[0], sound, word)
+
+    def test_aspirated_sounds_accept_their_plain_partner(self) -> None:
+        self.assertTrue(sounds_match("KH", "K"))
+        self.assertTrue(sounds_match("T", "TH"))
+        self.assertFalse(sounds_match("CH", "K"))
+
+
+class TestSongBank(unittest.TestCase):
+    def setUp(self) -> None:
+        self.bank = SongBank()
+
+    def test_every_ending_can_be_answered(self) -> None:
+        for song in self.bank.songs:
+            self.assertTrue(
+                any(sounds_match(song.last_sound, other.first_sound) for other in self.bank.songs), song.title
+            )
+
+    def test_no_duplicate_titles(self) -> None:
+        keys = [(s.title.lower(), s.language_code) for s in self.bank.songs]
+        self.assertEqual(len(keys), len(set(keys)))
+
+    def test_every_language_can_play(self) -> None:
+        self.assertEqual({s.language_code for s in self.bank.songs}, set(sarvam_client.ANNOUNCE_TEMPLATES))
+        self.assertEqual(len(sarvam_client.ANNOUNCE_TEMPLATES), 11)  # 10 Indian languages + English
+
+    def test_identify(self) -> None:
+        self.assertEqual(self.bank.identify("chaiya chaiya chaiya").title, "Chaiyya Chaiyya")
+        self.assertEqual(self.bank.identify("rowdy baby hey").title, "Rowdy Baby")
+        self.assertIsNone(self.bank.identify("blorp zindle quax"))
+        self.assertIsNone(self.bank.identify("main bahut happy hoon"))
+
+    def test_similar_but_different_songs_are_not_repeats(self) -> None:
+        played = [{"translit_text": "dil to pagal hai", "song_title": "Dil To Pagal Hai"}]
+        self.assertFalse(find_duplicate_song("dil to bachcha hai", played)[0])
+
+
+class TestModes(unittest.TestCase):
+    def test_solo_ai_answers_in_the_language_sung(self) -> None:
+        gm = mock_manager()
+        room, me = gm.create_room("Asha", "hi-IN", mode="solo")
+        self.assertTrue(run(gm.process_turn(room, me, "rowdy baby", "ta-IN"))["accepted"])
+        self.assertTrue(room.current_player.is_ai)
+        reply = run(gm.play_ai_turn(room))
+        self.assertTrue(reply["accepted"])
+        self.assertTrue(sounds_match("B", get_first_sound(reply["song_title"])[0]))
+        self.assertIs(room.current_player, me)
+
+        room, me = gm.create_room("Asha", "hi-IN", mode="solo")
+        run(gm.process_turn(room, me, "why this kolaveri di", "ta-IN"))  # ends in D
+        self.assertEqual(run(gm.play_ai_turn(room))["language_code"], "ta-IN")
+
+    def test_player_wins_bonus_when_ai_is_stuck(self) -> None:
+        gm = mock_manager()
+        room, me = gm.create_room("Asha", mode="solo")
+        run(gm.process_turn(room, me, "rowdy baby"))
+        gm.bank.songs = []
+        before = me.score
+        self.assertEqual(run(gm.play_ai_turn(room))["gate_failed"], "ai_stuck")
+        self.assertGreater(me.score, before)
+        self.assertIsNone(room.target_sound)
+        self.assertIs(room.current_player, me)
+
+    def test_hints_fit_the_sound_cost_points_and_run_out(self) -> None:
+        gm = mock_manager()
+        room, p1 = gm.create_room("A", "ta-IN")
+        _, p2 = gm.join_room(room.code, "B", "pa-IN")
+        run(gm.process_turn(room, p1, "rowdy baby"))
+        self.assertFalse(run(gm.give_hint(room, p1))["ok"])
+        for level in range(1, MAX_HINTS + 1):
+            self.assertEqual(run(gm.give_hint(room, p2))["level"], level)
+        self.assertFalse(run(gm.give_hint(room, p2))["ok"])
+        self.assertEqual(room.hint_song.language_code, "pa-IN")
+        run(gm.process_turn(room, p2, room.hint_song.title))
+        self.assertEqual(p2.score, 4)
+
+    def test_everyone_passing_frees_the_sound(self) -> None:
+        gm = mock_manager()
+        room, p1 = gm.create_room("A")
+        gm.join_room(room.code, "B")
+        run(gm.process_turn(room, p1, "rowdy baby"))
+        gm.pass_turn(room)
+        self.assertEqual(room.target_sound, "B")
+        gm.pass_turn(room)
+        self.assertIsNone(room.target_sound)
+
+    def test_clock_only_runs_after_the_first_song(self) -> None:
+        gm = mock_manager()
+        room, p1 = gm.create_room("A")
+        gm.join_room(room.code, "B")
+        self.assertIsNone(room.turn_deadline)
+        run(gm.process_turn(room, p1, "rowdy baby"))
+        self.assertFalse(gm.expired(room))
+        room.turn_deadline = time.time() - 1
+        self.assertTrue(gm.expired(room))
+        room.busy = True
+        self.assertFalse(gm.expired(room))
+
+    def test_win_and_restart(self) -> None:
+        gm = mock_manager()
+        room, p1 = gm.create_room("A")
+        p1.score = WIN_SCORE - 1
+        run(gm.process_turn(room, p1, "rowdy baby"))
+        self.assertEqual(room.to_dict()["winner"]["id"], p1.id)
+        self.assertEqual(run(gm.process_turn(room, p1, "brown munde"))["gate_failed"], "finished")
+        gm.restart(room)
+        self.assertEqual((p1.score, room.winner_id, room.target_sound), (0, None, None))
+
+    def test_leaving_keeps_the_right_player_on_the_mic(self) -> None:
+        gm = mock_manager()
+        room, p1 = gm.create_room("A")
+        _, p2 = gm.join_room(room.code, "B")
+        _, p3 = gm.join_room(room.code, "C")
+        run(gm.process_turn(room, p1, "rowdy baby"))
+        gm.leave_room(room, p1)
+        self.assertIs(room.current_player, p2)
+        gm.leave_room(room, p2)
+        self.assertIs(room.current_player, p3)
+        gm.leave_room(room, p3)
+        self.assertIsNone(gm.get_room(room.code))
+
+
+class TestSarvamCalls(unittest.TestCase):
+    """The live code path, with Sarvam's replies faked."""
+
+    def client(self, handler) -> SarvamClient:
+        real = httpx.AsyncClient
+        patcher = mock.patch.object(
+            sarvam_client.httpx, "AsyncClient",
+            lambda **kw: real(transport=httpx.MockTransport(handler), **kw),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        sarvam = SarvamClient()
+        sarvam.mock_mode, sarvam.api_key = False, "test"
+        return sarvam
+
+    @staticmethod
+    def chat(content):
+        return lambda _: httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
+
+    def test_gibberish_is_rejected(self) -> None:
+        sarvam = self.client(self.chat('{"is_real_song": false, "song_title": null, "reason": "Not a song"}'))
+        self.assertFalse(run(sarvam.verify_real_song("blorp zindle quax"))["is_real_song"])
+
+    def test_empty_reply_is_marked_unverified_and_scores_less(self) -> None:
+        sarvam = self.client(self.chat(None))
+        gm = GameManager(sarvam)
+        room, p1 = gm.create_room("A")
+        with self.assertLogs("antakshri.sarvam", "WARNING"):
+            result = run(gm.process_turn(room, p1, "blorp zindle quax"))
+        self.assertTrue(result["unverified"])
+        self.assertEqual(p1.score, 5)
+
+    def test_unlisted_song_from_the_llm(self) -> None:
+        sarvam = self.client(self.chat(
+            '```json\n{"is_real_song": true, "song_title": "Some Song", "film_or_artist": "Some Film"}\n```'
+        ))
+        verdict = run(sarvam.verify_real_song("some unlisted line"))
+        self.assertEqual(verdict["song_title"], "Some Song")
+        self.assertIn("Some Film", verdict["about"])
+
+    def test_song_card_is_translated_once_per_language(self) -> None:
+        calls = []
+
+        def handler(request):
+            calls.append(json.loads(request.content))
+            return httpx.Response(200, json={"translated_text": "अनुवाद"})
+
+        sarvam = self.client(handler)
+        self.assertEqual(run(sarvam.translate("Hello", "hi-IN")), "अनुवाद")
+        run(sarvam.translate("Hello", "hi-IN"))
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0]["target_language_code"], "hi-IN")
+
+
+class TestApi(unittest.TestCase):
+    def setUp(self) -> None:
+        patcher = mock.patch.object(main.sarvam, "mock_mode", True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        delay = mock.patch.object(main, "AI_THINKING_SECONDS", 0)
+        delay.start()
+        self.addCleanup(delay.stop)
+        ctx = TestClient(main.app)
+        self.http = ctx.__enter__()
+        self.addCleanup(ctx.__exit__, None, None, None)
+
+    def create(self, **extra):
+        res = self.http.post("/api/rooms", json={"host_name": "A", **extra}).json()
+        return res["room"]["code"], {"X-Player-Token": res["token"]}
+
+    def test_tokens_are_private_and_required(self) -> None:
+        code, headers = self.create()
+        public = self.http.get(f"/api/rooms/{code}").text
+        self.assertNotIn(headers["X-Player-Token"], public)
+        body = {"translit_text": "rowdy baby"}
+        self.assertEqual(self.http.post(f"/api/rooms/{code}/sing-text", json=body).status_code, 403)
+        self.assertTrue(self.http.post(f"/api/rooms/{code}/sing-text", json=body, headers=headers).json()["accepted"])
+
+    def test_solo_game_over_the_socket(self) -> None:
+        code, headers = self.create(mode="solo", language_code="pa-IN")
+        with self.http.websocket_connect(f"/ws/{code}") as ws:
+            self.assertEqual(ws.receive_json()["type"], "room_update")
+            self.http.post(f"/api/rooms/{code}/sing-text", json={"translit_text": "rowdy baby"}, headers=headers)
+            turns = []
+            while len(turns) < 2:
+                msg = ws.receive_json()
+                if msg["type"] == "turn_result":
+                    turns.append(msg)
+        self.assertEqual([t["player_name"] for t in turns], ["A", "Bulbul"])
+        self.assertTrue(turns[1]["accepted"])
+
+    def test_nobody_can_join_a_solo_game(self) -> None:
+        code, _ = self.create(mode="solo")
+        self.assertEqual(self.http.post(f"/api/rooms/{code}/join", json={"player_name": "B"}).status_code, 409)
+
+    def test_files_outside_the_site_are_not_served(self) -> None:
+        for path in ("..%2f..%2fREADME.md", "..%2f..%2fbackend%2frequirements.txt", "%2fetc%2fpasswd"):
+            res = self.http.get(f"/{path}")
+            self.assertNotIn("How Every Turn Works", res.text)
+            self.assertNotIn("uvicorn[standard]", res.text)
+            self.assertNotIn("root:", res.text)
+
+    def test_failed_transcription_is_a_friendly_message(self) -> None:
+        code, headers = self.create()
+        with mock.patch.object(main.sarvam, "transcribe_audio", side_effect=httpx.ConnectError("down")):
+            res = self.http.post(f"/api/rooms/{code}/sing-audio", files={"audio": ("a.webm", b"x")}, headers=headers)
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("Try again", res.json()["message"])
+        self.assertFalse(main.manager.get_room(code).busy)
+
+
+if __name__ == "__main__":
+    unittest.main()

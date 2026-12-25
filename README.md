@@ -2,14 +2,21 @@
 
 Play Antakshri across **any Indian language**! Friends join a live room, sing in Punjabi, Bengali, Hindi, Tamil, Telugu, Marathi, English (and more), and the game matches **sounds, not scripts**.
 
-## How Every Turn Works (4 Gates)
-1. **Hear (`saaras:v4`, `mode: "translit"`):** Converts singing from any language into Latin/English letters + auto-detects the language.
-2. **Match Both Ends (100% deterministic code, NO LLM):**
-   - Previous song's **last word** → sets the next sound (e.g., Punjabi *"rakhna"* → **`N`**).
-   - Next song's **first word** → checked against target (e.g., Bengali *"nodi"* → **`N`** ✅, *"tumi"* → **`T`** ❌).
-3. **No Repeats (deterministic dedup):** Rejects exact lyrics, fuzzy overlaps, and matching canonical song titles already sung in the room.
-4. **Real Song Check (`sarvam-105b`):** Verifies it's a real song lyric (not random filler like *"na na"*). Never touches letter matching!
-5. **Announce (`bulbul:v3`):** Speaks *"Ab N se gaao!"* in the next player's chosen language.
+## Two Modes, One Engine
+- **Group:** friends join with a room code and the AI hosts. It names each song, calls the next sound in the next player's language and gives hints.
+- **Solo:** the AI is your opponent. It answers in the language you just sang in.
+
+## How Every Turn Works
+1. **Hear (`saaras:v4`, `mode: "translit"`):** turns singing in any language into Latin letters and detects the language.
+2. **Match the sound (plain Python, no LLM):** the last sound of one song must start the next. "Rowdy Ba**b**y" → "**B**rown Munde".
+3. **No repeats (plain Python):** blocks the same title or the same line.
+4. **Find the song:** checks our own list (`backend/songs.txt`) first, then asks `sarvam-105b-conversations`. If that check is down, the turn counts for fewer points.
+5. **Speak (`bulbul:v3`):** names the song and calls the next sound in the next player's language.
+6. **Explain (`mayura:v1`):** hints and "What did they just sing?" cards appear in each player's language.
+
+**Rules:** 10 points a song, +5 on a streak, −2 per hint, 60 seconds a turn, first to 60 wins. If everyone passes, the sound resets. If the AI has no song left, you get 20 points.
+
+**Add songs** in `backend/songs.txt`: one `title | film or artist | year` per line, under its language.
 
 ## Deploy Live (One-Click, 3 Minutes)
 
@@ -61,5 +68,6 @@ Open `http://localhost:5173`. Open a second tab to join the same room code as a 
 
 ### 4. Run Unit Tests
 ```bash
-python3 -m unittest backend/test_engine.py -v
+pip install httpx
+python3 -m unittest backend.test_engine backend.test_server -v
 ```

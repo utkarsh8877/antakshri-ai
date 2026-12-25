@@ -1,15 +1,23 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Confetti from "./components/Confetti.jsx";
+import HintPanel from "./components/HintPanel.jsx";
 import MicRecorder from "./components/MicRecorder.jsx";
+import TurnTimer from "./components/TurnTimer.jsx";
 import {
   createRoom,
   getHealth,
   joinRoom,
+  leaveRoom,
+  markRecording,
   playBase64Audio,
+  restartGame,
+  resumeRoom,
+  setToken,
   skipTurn,
   submitAudioTurn,
   submitTextTurn,
 } from "./lib/api.js";
+import { clearSession, loadSession, saveSession } from "./lib/session.js";
 import { AVATARS, DEMO_CLIPS, LANGUAGES } from "./lib/languages.js";
 
 export default function App() {
@@ -28,9 +36,6 @@ export default function App() {
   const [copied, setCopied] = useState(false);
 
   const [typedLyric, setTypedLyric] = useState("");
-  const [typedLang, setTypedLang] = useState("unknown");
-
-  const wsRef = useRef(null);
 
   useEffect(() => {
     getHealth()
@@ -38,39 +43,80 @@ export default function App() {
       .catch(() => setHealth({ ok: false }));
   }, []);
 
-  // Connect WebSocket whenever we join/create a room
+  // Return to the same room after a page refresh
+  useEffect(() => {
+    const saved = loadSession();
+    if (!saved) return;
+    setToken(saved.token);
+    resumeRoom(saved.code)
+      .then(enterRoom)
+      .catch(() => {
+        setToken(null);
+        clearSession();
+      });
+  }, []);
+
+  // Live updates, reconnecting if the network drops
   useEffect(() => {
     if (!room?.code) return undefined;
     const protocol = window.location.protocol === "https:" ? "wss" : "ws";
-    const wsUrl = `${protocol}://${window.location.host}/ws/${room.code}`;
-    const ws = new WebSocket(wsUrl);
-    wsRef.current = ws;
+    let ws;
+    let retry;
+    let closed = false;
 
-    ws.onmessage = (event) => {
-      try {
+    function connect() {
+      ws = new WebSocket(`${protocol}://${window.location.host}/ws/${room.code}`);
+      ws.onmessage = (event) => {
         const msg = JSON.parse(event.data);
         if (msg.room) setRoom(msg.room);
         if (msg.type === "turn_result") {
           setFeedback(msg);
-          if (msg.accepted) {
-            setConfettiKey((k) => k + 1);
-            if (msg.announcement?.audio_base64) {
-              playBase64Audio(msg.announcement.audio_base64);
+          if (msg.accepted) setConfettiKey((k) => k + 1);
+          playBase64Audio(msg.announcement?.audio_base64);
+        }
+      };
+      ws.onclose = () => {
+        if (closed) return;
+        retry = setTimeout(async () => {
+          try {
+            await resumeRoom(room.code);
+          } catch (err) {
+            if (closed) return;
+            if (err.status === 404 || err.status === 403) {
+              exitRoom("That room has ended. Start a new one!");
+              return;
             }
           }
-        }
-      } catch {
-        // ignore malformed frames
-      }
-    };
+          if (!closed) connect();
+        }, 1500);
+      };
+    }
 
+    connect();
     return () => {
+      closed = true;
+      clearTimeout(retry);
       ws.close();
-      wsRef.current = null;
     };
   }, [room?.code]);
 
-  async function handleCreate() {
+  function enterRoom(res) {
+    setToken(res.token);
+    saveSession(res.room.code, res.token);
+    setMe(res.player);
+    setRoom(res.room);
+    setFeedback(null);
+  }
+
+  function exitRoom(message = "") {
+    setToken(null);
+    clearSession();
+    setRoom(null);
+    setMe(null);
+    setLobbyError(message);
+  }
+
+  async function enter(action) {
     setLobbyError("");
     if (!name.trim()) {
       setLobbyError("Pick a stage name first! 🎤");
@@ -78,14 +124,7 @@ export default function App() {
     }
     setBusy(true);
     try {
-      const res = await createRoom({
-        host_name: name.trim(),
-        language_code: language,
-        avatar,
-      });
-      setMe(res.player);
-      setRoom(res.room);
-      setTypedLang(language);
+      enterRoom(await action());
     } catch (err) {
       setLobbyError(err.message);
     } finally {
@@ -93,85 +132,53 @@ export default function App() {
     }
   }
 
-  async function handleJoin() {
-    setLobbyError("");
-    if (!name.trim()) {
-      setLobbyError("Pick a stage name first! 🎤");
-      return;
-    }
+  const handleCreate = (mode) =>
+    enter(() => createRoom({ host_name: name.trim(), language_code: language, avatar, mode }));
+
+  function handleJoin() {
     if (!joinCode.trim()) {
       setLobbyError("Enter your friend's 5-letter room code!");
       return;
     }
-    setBusy(true);
-    try {
-      const res = await joinRoom(joinCode.trim().toUpperCase(), {
+    enter(() =>
+      joinRoom(joinCode.trim().toUpperCase(), {
         player_name: name.trim(),
         language_code: language,
         avatar,
-      });
-      setMe(res.player);
-      setRoom(res.room);
-      setTypedLang(language);
-    } catch (err) {
-      setLobbyError(err.message);
-    } finally {
-      setBusy(false);
-    }
+      })
+    );
   }
 
-  async function handleAudioTurn(blob) {
-    if (!room || !me) return;
+  // Everyone hears about turns over the socket. The reply only matters here when the
+  // turn never reached the room, such as a failed recording.
+  async function act(action) {
     setBusy(true);
     try {
-      const res = await submitAudioTurn(room.code, {
-        player_id: me.id,
-        language_code: "unknown",
-        audioBlob: blob,
-      });
-      if (res.room) setRoom(res.room);
-      setFeedback(res);
+      const res = await action();
+      if (["audio", "turn", "busy", "finished"].includes(res.gate_failed)) setFeedback(res);
+      return res;
     } catch (err) {
       setFeedback({ accepted: false, message: err.message });
+      return null;
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleTextSubmit(textOverride, langOverride) {
-    if (!room || !me) return;
+  const handleAudioTurn = (blob) => act(() => submitAudioTurn(room.code, blob));
+  const handleSkip = () => act(() => skipTurn(room.code));
+  const handleRestart = () => act(() => restartGame(room.code));
+
+  async function handleTextSubmit(textOverride, lang) {
     const text = (textOverride ?? typedLyric).trim();
     if (!text) return;
-    setBusy(true);
-    try {
-      const res = await submitTextTurn(room.code, {
-        player_id: me.id,
-        translit_text: text,
-        language_code: langOverride || typedLang || "unknown",
-      });
-      if (res.room) setRoom(res.room);
-      setFeedback(res);
-      if (res.accepted) {
-        setTypedLyric("");
-        setConfettiKey((k) => k + 1);
-      }
-    } catch (err) {
-      setFeedback({ accepted: false, message: err.message });
-    } finally {
-      setBusy(false);
-    }
+    const res = await act(() => submitTextTurn(room.code, text, lang));
+    if (res?.accepted) setTypedLyric("");
   }
 
-  async function handleSkip() {
-    if (!room) return;
-    setBusy(true);
-    try {
-      const res = await skipTurn(room.code);
-      if (res.room) setRoom(res.room);
-      setFeedback(res);
-    } finally {
-      setBusy(false);
-    }
+  async function handleLeave() {
+    await leaveRoom(room.code).catch(() => {});
+    exitRoom();
   }
 
   function copyRoomCode() {
@@ -182,7 +189,10 @@ export default function App() {
   }
 
   const isMock = health?.sarvam?.mock_mode ?? true;
-  const isMyTurn = room && me && room.current_player_id === me.id;
+  const isMyTurn = room && me && room.current_player_id === me.id && !room.winner;
+  const isHost = room && me && room.players.find((p) => !p.is_ai)?.id === me.id;
+  const lastSong = room?.played_songs[room.played_songs.length - 1];
+  const songCard = lastSong?.about[me?.language_code] || lastSong?.about["en-IN"];
   const targetScripts = room?.target_scripts ? Object.entries(room.target_scripts) : [];
   const lastAnnouncement =
     feedback?.announcement_text ||
@@ -209,6 +219,11 @@ export default function App() {
           {room && (
             <button type="button" className="pill pill--room" onClick={copyRoomCode}>
               {copied ? "✅ COPIED!" : `ROOM: ${room.code}`}
+            </button>
+          )}
+          {room && (
+            <button type="button" className="pill pill--room" onClick={handleLeave}>
+              LEAVE
             </button>
           )}
         </div>
@@ -272,6 +287,21 @@ export default function App() {
 
             <div className="lobby-actions">
               <div className="action-box">
+                <h3 style={{ fontSize: "1.15rem" }}>🐦 Play with the AI</h3>
+                <p style={{ margin: 0, fontSize: "0.86rem", color: "var(--muted)" }}>
+                  You sing, it answers in your language. First to 60 points wins.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn--teal"
+                  onClick={() => handleCreate("solo")}
+                  disabled={busy}
+                >
+                  Play Solo →
+                </button>
+              </div>
+
+              <div className="action-box">
                 <h3 style={{ fontSize: "1.15rem" }}>🎉 Host a New Jam Room</h3>
                 <p style={{ margin: 0, fontSize: "0.86rem", color: "var(--muted)" }}>
                   Create a room and share the 5-letter code with friends.
@@ -279,7 +309,7 @@ export default function App() {
                 <button
                   type="button"
                   className="btn btn--mango"
-                  onClick={handleCreate}
+                  onClick={() => handleCreate("group")}
                   disabled={busy}
                 >
                   Create Room →
@@ -337,10 +367,14 @@ export default function App() {
           <div className="stage-grid">
             <section className="card orb-card">
               <div className="turn-banner">
-                {isMyTurn
+                {room.winner
+                  ? `🏆 ${room.winner.name} WINS!`
+                  : isMyTurn
                   ? "🎤 YOUR TURN — LIGHT IT UP!"
                   : `⏳ ${room.current_player_name || "Friend"}'s turn`}
               </div>
+
+              <TurnTimer room={room} />
 
               <div
                 key={room.target_sound || "free"}
@@ -369,7 +403,7 @@ export default function App() {
                   style={{ marginTop: 16, textAlign: "left" }}
                 >
                   <div>
-                    {feedback.accepted ? "🎉 " : "BUZZ! "}
+                    {feedback.accepted ? "🎉 " : ["sound_match", "duplicate", "real_song"].includes(feedback.gate_failed) ? "BUZZ! " : ""}
                     {feedback.message}
                   </div>
                   {(feedback.first_word || feedback.last_word) && (
@@ -377,13 +411,13 @@ export default function App() {
                       {feedback.first_word && (
                         <span className="word-tag">
                           Start: &ldquo;{feedback.first_word}&rdquo; →{" "}
-                          {feedback.heard_first_sound || feedback.first_sound}
+                          {feedback.first_sound || feedback.heard_first_sound}
                         </span>
                       )}
                       {feedback.last_word && (
                         <span className="word-tag">
                           End: &ldquo;{feedback.last_word}&rdquo; →{" "}
-                          {feedback.next_sound || room.target_sound}
+                          {feedback.next_sound || feedback.heard_last_sound}
                         </span>
                       )}
                       {feedback.language_label && (
@@ -397,8 +431,17 @@ export default function App() {
               <MicRecorder
                 disabled={!isMyTurn}
                 isBusy={busy}
+                onStart={() => markRecording(room.code).catch(() => {})}
                 onAudioReady={handleAudioTurn}
               />
+
+              {room.winner ? (
+                <button type="button" className="btn btn--mango" onClick={handleRestart} disabled={busy}>
+                  Play again 🔁
+                </button>
+              ) : (
+                isMyTurn && <HintPanel room={room} disabled={busy} />
+              )}
 
               <div className="divider">Or type transliterated lyrics / test a demo clip</div>
 
@@ -427,13 +470,13 @@ export default function App() {
                   type="button"
                   className="btn btn--ghost"
                   onClick={handleSkip}
-                  disabled={busy}
+                  disabled={busy || room.winner || !(isMyTurn || (isHost && room.mode === "group"))}
                 >
                   Pass Mic ⏭
                 </button>
               </form>
 
-              <div className="demo-grid">
+              {isMock && <div className="demo-grid">
                 {DEMO_CLIPS.map((clip) => (
                   <button
                     key={clip.label}
@@ -446,10 +489,16 @@ export default function App() {
                     <span className="demo-badge">{clip.badge}</span>
                   </button>
                 ))}
-              </div>
+              </div>}
             </section>
 
             <aside className="card">
+              {songCard && (
+                <div className="song-card">
+                  <strong>What did they just sing?</strong>
+                  <p>{songCard}</p>
+                </div>
+              )}
               <div
                 style={{
                   display: "flex",
@@ -473,8 +522,8 @@ export default function App() {
                 </div>
               ) : (
                 <div className="chain-list">
-                  {[...room.played_songs].reverse().map((s, idx) => (
-                    <div key={`${s.round}-${idx}`} className="chain-item">
+                  {[...room.played_songs].reverse().map((s) => (
+                    <div key={s.id} className="chain-item">
                       <div className="chain-top">
                         <span>
                           {s.player_avatar} {s.player_name}
@@ -482,8 +531,8 @@ export default function App() {
                         <span className="lang-mini">{s.language_label}</span>
                       </div>
                       <p className="chain-lyric">
-                        {s.song_title ? `🎵 ${s.song_title} — ` : ""}
-                        &ldquo;{s.translit_text}&rdquo;
+                        {s.song_title ? `🎵 ${s.song_title}` : <>&ldquo;{s.translit_text}&rdquo;</>}
+                        {s.unverified ? " (not checked)" : ""}
                       </p>
                       <div className="chain-flow">
                         <span className="sound-mini">{s.first_sound}</span>

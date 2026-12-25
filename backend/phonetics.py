@@ -20,8 +20,6 @@ DIGRAPHS: Tuple[str, ...] = (
     "bh",
     "sh",
     "zh",
-    "ng",
-    "ny",
 )
 
 # Fold phonetically close sounds so accents/transliteration quirks don't punish players.
@@ -33,8 +31,12 @@ ALIASES: Dict[str, str] = {
     "x": "k",
     "ph": "f",
     "sh": "s",
-    "zh": "s",
+    "zh": "l",  # Tamil/Malayalam zh (as in Tamizh, mazha) is closest to L
 }
+
+# Players rarely agree on aspiration, and Tamil/Telugu romanise a plain T as "th",
+# so an aspirated sound also accepts its plain partner (KH <-> K, TH <-> T ...).
+ASPIRATED: Dict[str, str] = {"KH": "K", "GH": "G", "JH": "J", "TH": "T", "DH": "D", "BH": "B"}
 
 # Friendly display scripts for the fun akshar card across languages.
 SOUND_SCRIPT_HINTS: Dict[str, Dict[str, str]] = {
@@ -73,7 +75,8 @@ FILLER_WORDS = {"hmm", "hm", "uh", "um", "ah", "aah", "oh", "ooh", "la", "laa", 
 
 def extract_words(text: str) -> List[str]:
     """Return alphabetic Latin words from transliterated text."""
-    raw_words = re.findall(r"[A-Za-z]+", text or "")
+    joined = re.sub(r"['\u2019]", "", text or "")  # keep "don't" as one word
+    raw_words = re.findall(r"[A-Za-z]+", joined)
     cleaned = [w.lower() for w in raw_words if w.strip()]
     # Drop pure trailing vocal noise only if there are real words left.
     non_filler = [w for w in cleaned if w not in FILLER_WORDS]
@@ -85,21 +88,32 @@ def normalize_sound(token: str) -> str:
     return ALIASES.get(lowered, lowered).upper()
 
 
+def _last_sound_token(letters: str) -> str:
+    """Return the consonant that carries the final syllable of a word."""
+    trimmed = letters.rstrip("aeiou")
+    had_vowel = trimmed != letters
+    if trimmed.endswith("y"):
+        if had_vowel:
+            return "y"  # piya, gaye, kya: the last syllable is ya/ye
+        trimmed = trimmed.rstrip("aeiouy")  # baby, day: y is only a vowel here
+    if not trimmed:
+        return letters[-1]
+    if trimmed.endswith("ng"):
+        return "g"  # rang, sang: no song starts with NG
+    for dg in DIGRAPHS:
+        if trimmed.endswith(dg):
+            return dg
+    return trimmed[-1]
+
+
 def _sound_from_word(word: str, from_end: bool) -> str:
     letters = re.sub(r"[^a-z]", "", word.lower())
     if not letters:
         return ""
+    letters = re.sub(r"c*ch+", "ch", letters)  # achha, bachcha -> ach-a
 
     if from_end:
-        # Strip elongated / trailing vowels (e.g., "na" -> "n", "meraaaa" -> "mer")
-        trimmed = letters.rstrip("aeiouy")
-        if not trimmed:
-            return normalize_sound(letters[-1])
-        for dg in DIGRAPHS:
-            if trimmed.endswith(dg):
-                return normalize_sound(dg)
-        return normalize_sound(trimmed[-1])
-
+        return normalize_sound(_last_sound_token(letters))
     for dg in DIGRAPHS:
         if letters.startswith(dg):
             return normalize_sound(dg)
@@ -125,7 +139,8 @@ def get_last_sound(translit_text: str) -> Tuple[str, str]:
 def sounds_match(target_sound: str, candidate_sound: str) -> bool:
     if not target_sound or not candidate_sound:
         return False
-    return normalize_sound(target_sound) == normalize_sound(candidate_sound)
+    target, candidate = normalize_sound(target_sound), normalize_sound(candidate_sound)
+    return ASPIRATED.get(target, target) == ASPIRATED.get(candidate, candidate)
 
 
 def get_script_hints(sound: str) -> Dict[str, str]:
