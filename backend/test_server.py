@@ -54,6 +54,10 @@ class TestSongBank(unittest.TestCase):
         keys = [(s.title.lower(), s.language_code) for s in self.bank.songs]
         self.assertEqual(len(keys), len(set(keys)))
 
+    def test_every_language_can_play(self) -> None:
+        self.assertEqual({s.language_code for s in self.bank.songs}, set(sarvam_client.ANNOUNCE_TEMPLATES))
+        self.assertEqual(len(sarvam_client.ANNOUNCE_TEMPLATES), 11)  # 10 Indian languages + English
+
     def test_identify(self) -> None:
         self.assertEqual(self.bank.identify("chaiya chaiya chaiya").title, "Chaiyya Chaiyya")
         self.assertEqual(self.bank.identify("rowdy baby hey").title, "Rowdy Baby")

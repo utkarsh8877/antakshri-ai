@@ -8,6 +8,7 @@ export const LANGUAGES = [
   { code: "gu-IN", label: "Gujarati", native: "ગુજરાતી", emoji: "💃" },
   { code: "kn-IN", label: "Kannada", native: "ಕನ್ನಡ", emoji: "🌟" },
   { code: "ml-IN", label: "Malayalam", native: "മലയാളം", emoji: "🌴" },
+  { code: "od-IN", label: "Odia", native: "ଓଡ଼ିଆ", emoji: "🌊" },
   { code: "en-IN", label: "English", native: "English", emoji: "🎤" },
 ];
 

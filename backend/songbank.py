@@ -18,7 +18,7 @@ SONGS_FILE = Path(__file__).resolve().parent / "songs.txt"
 LANGUAGE_NAMES = {
     "hi-IN": "Hindi", "pa-IN": "Punjabi", "bn-IN": "Bengali", "ta-IN": "Tamil",
     "te-IN": "Telugu", "mr-IN": "Marathi", "gu-IN": "Gujarati", "kn-IN": "Kannada",
-    "ml-IN": "Malayalam", "en-IN": "English",
+    "ml-IN": "Malayalam", "od-IN": "Odia", "en-IN": "English",
 }
 
 

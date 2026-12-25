@@ -43,6 +43,7 @@ ANNOUNCE_TEMPLATES: Dict[str, str] = {
     "gu-IN": "Have {letter} parthi gao!",
     "kn-IN": "Iga {letter} inda haadi!",
     "ml-IN": "Ippo {letter}-il paadoo!",
+    "od-IN": "Ebe {letter} ru gaa!",
     "en-IN": "Your turn! Sing from {letter}!",
 }
 
