@@ -47,6 +47,21 @@ ANNOUNCE_TEMPLATES: Dict[str, str] = {
     "en-IN": "Your turn! Sing from {letter}!",
 }
 
+# What the AI player says before its song.
+MY_TURN_TEMPLATES: Dict[str, str] = {
+    "hi-IN": "Meri baari! {title}!",
+    "pa-IN": "Meri vaari! {title}!",
+    "bn-IN": "Ebar amar pala! {title}!",
+    "ta-IN": "Ippo en turn! {title}!",
+    "te-IN": "Ippudu naa turn! {title}!",
+    "mr-IN": "Aata maazi paali! {title}!",
+    "gu-IN": "Have maro vaaro! {title}!",
+    "kn-IN": "Iga nanna turn! {title}!",
+    "ml-IN": "Ini ente turn! {title}!",
+    "od-IN": "Ebe mo pali! {title}!",
+    "en-IN": "My turn! {title}!",
+}
+
 LANGUAGE_LABELS: Dict[str, str] = {
     "hi-IN": "Hindi",
     "pa-IN": "Punjabi",

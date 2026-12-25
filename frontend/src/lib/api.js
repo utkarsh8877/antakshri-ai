@@ -45,8 +45,3 @@ export function submitAudioTurn(code, blob) {
   form.append("audio", blob, blob.type.includes("mp4") ? "singing.mp4" : "singing.webm");
   return request(roomPath(code, "/sing-audio"), { method: "POST", form });
 }
-
-export function playBase64Audio(base64) {
-  if (!base64) return;
-  new Audio(`data:audio/wav;base64,${base64}`).play().catch(() => {});
-}

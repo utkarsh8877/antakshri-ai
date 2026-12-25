@@ -6,6 +6,7 @@ One engine, two modes:
 """
 from __future__ import annotations
 
+import asyncio
 import random
 import secrets
 import string
@@ -15,7 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from .dedup import find_duplicate_song
 from .phonetics import get_first_sound, get_last_sound, get_script_hints, sounds_match
-from .sarvam_client import LANGUAGE_LABELS, SarvamClient, build_announcement_text
+from .sarvam_client import LANGUAGE_LABELS, MY_TURN_TEMPLATES, SarvamClient, build_announcement_text
 from .songbank import Song
 
 AVATARS = ["🎤", "🥁", "🎸", "🎧", "🎶", "🪩", "🎹", "🔥", "🌟", "🪘"]
@@ -24,6 +25,8 @@ AI_AVATAR = "🐦"
 
 TURN_SECONDS = 60
 RECORDING_GRACE_SECONDS = 40  # a recording can last 30s, plus the upload
+CLIP_SECONDS = 15  # how much of its song the AI plays
+VOICE_SECONDS = 8  # room for Bulbul to speak before and after the clip
 WIN_SCORE = 60
 MAX_PLAYERS = 10
 ROOM_TTL_SECONDS = 3 * 60 * 60
@@ -306,7 +309,7 @@ class GameManager:
 
     async def _accept(
         self, room: Room, player: Player, line: str, title: Optional[str], language: str, points: int,
-        about: Optional[str] = None, unverified: bool = False,
+        about: Optional[str] = None, unverified: bool = False, ai_song: Optional[Song] = None,
     ) -> Dict[str, Any]:
         first_sound, first_word = get_first_sound(line)
         last_sound, last_word = get_last_sound(line)
@@ -336,13 +339,20 @@ class GameManager:
         room.advance_turn()
 
         next_player = room.current_player
-        announcement = None
-        if not room.winner_id and next_player and not next_player.is_ai:
+        announcement = performance = None
+        if ai_song:
+            performance, announcement = await self._perform(room, ai_song, last_sound)
+        elif not room.winner_id and next_player and not next_player.is_ai:
             announcement = await self.sarvam.synthesize_announcement(last_sound, next_player.language_code, title)
             room.start_turn()  # the clock starts once the host has spoken
 
         if room.winner_id:
             message = f"{player.name} wins the game with {player.score} points!"
+        elif ai_song:
+            message = f'{player.name} sang "{title}". It ends in "{last_word}", so you sing from {last_sound}!'
+        elif next_player and next_player.is_ai:
+            named = f"That's {title}!" if title else f'I heard "{line}".'
+            message = f'{named} Your last word was "{last_word}", so I sing from {last_sound}.'
         elif unverified:
             message = f'Accepted, but we couldn\'t check the song. Next sound: {last_sound}.'
         else:
@@ -352,10 +362,35 @@ class GameManager:
             transcript=line, song_title=title, song_id=room.played_songs[-1]["id"],
             language_code=language, language_label=LANGUAGE_LABELS.get(language, language),
             first_word=first_word, first_sound=first_sound, last_word=last_word, next_sound=last_sound,
-            points_earned=points, unverified=unverified, announcement=announcement,
+            points_earned=points, unverified=unverified, announcement=announcement, performance=performance,
             announcement_text=(announcement or {}).get("text") or build_announcement_text(
                 last_sound, next_player.language_code if next_player else "hi-IN"),
         )
+
+    async def _perform(
+        self, room: Room, song: Song, next_sound: str
+    ) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
+        """The AI's turn as the player hears it: 'My turn!', the real song, then the next sound."""
+        language = room.humans[0].language_code
+        my_turn = MY_TURN_TEMPLATES.get(language, MY_TURN_TEMPLATES["hi-IN"]).format(title=song.title)
+        lines = [self.sarvam.speak(my_turn, language)]
+        if not room.winner_id:
+            lines.append(self.sarvam.synthesize_announcement(next_sound, language))
+        spoken = await asyncio.gather(*lines)
+        clip = self.bank.preview(song)
+        room.start_turn()
+        if room.turn_deadline:
+            room.turn_deadline += VOICE_SECONDS + (CLIP_SECONDS if clip else 0)
+        performance = {
+            "title": song.title,
+            "source": song.source,
+            "year": song.year,
+            "language_label": song.language,
+            "intro": spoken[0],
+            "clip": clip,
+            "clip_seconds": CLIP_SECONDS,
+        }
+        return performance, (spoken[1] if len(spoken) > 1 else None)
 
     async def play_ai_turn(self, room: Room) -> Optional[Dict[str, Any]]:
         """The AI answers in the language the human just sang in."""
@@ -367,11 +402,11 @@ class GameManager:
             human = room.humans[0]
             sung_in = room.played_songs[-1]["language_code"] if room.played_songs else human.language_code
             song = self.bank.pick(
-                room.target_sound, [sung_in, human.language_code, "hi-IN"], room.played_songs
+                room.target_sound, [sung_in, human.language_code, "hi-IN"], room.played_songs, playable=True
             )
             if song:
                 return await self._accept(
-                    room, ai, song.title, song.title, song.language_code, BASE_POINTS, about=song.about
+                    room, ai, song.title, song.title, song.language_code, BASE_POINTS, about=song.about, ai_song=song
                 )
             human.score += BEAT_AI_BONUS
             if human.score >= WIN_SCORE:
