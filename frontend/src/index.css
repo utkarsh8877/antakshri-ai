@@ -760,3 +760,52 @@ h1, h2, h3, .display-font {
   0% { transform: translateY(0) rotate(0deg); opacity: 1; }
   100% { transform: translateY(105vh) rotate(560deg); opacity: 0; }
 }
+
+/* Turn timer, hints and song card */
+.timer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px auto 4px;
+  max-width: 320px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.timer-track {
+  flex: 1;
+  height: 12px;
+  border: 2px solid var(--ink);
+  border-radius: 99px;
+  overflow: hidden;
+  background: #fff;
+}
+.timer-fill {
+  height: 100%;
+  background: #00c9ad;
+  transition: width 0.25s linear;
+}
+.timer--low .timer-fill {
+  background: #ff3d7f;
+}
+.hints {
+  margin: 14px 0;
+}
+.hint-list {
+  margin: 12px 0 0;
+  padding: 12px 16px 12px 36px;
+  text-align: left;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  font-weight: 600;
+}
+.song-card {
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+}
+.song-card p {
+  margin: 6px 0 0;
+}

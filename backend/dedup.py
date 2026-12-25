@@ -34,7 +34,7 @@ def find_duplicate_song(
     translit_text: str,
     played_songs: List[Dict[str, Any]],
     candidate_title: Optional[str] = None,
-    lyric_threshold: float = 0.70,
+    lyric_threshold: float = 0.86,
 ) -> Tuple[bool, Optional[Dict[str, Any]], str]:
     """Return (is_duplicate, matched_entry, reason)."""
     norm_text = normalize_lyrics(translit_text)
@@ -49,6 +49,9 @@ def find_duplicate_song(
                 f'"{entry.get("song_title")}" was already sung by {entry.get("player_name", "someone")}!',
             )
 
+        if norm_title and prev_title:
+            continue  # both songs are identified and they differ, so similar words are fine
+
         prev_text = normalize_lyrics(entry.get("translit_text", ""))
         if not norm_text or not prev_text:
             continue
@@ -62,7 +65,7 @@ def find_duplicate_song(
 
         seq_ratio = SequenceMatcher(None, norm_text, prev_text).ratio()
         jac_ratio = token_jaccard(norm_text, prev_text)
-        if seq_ratio >= lyric_threshold or (len(norm_text.split()) >= 3 and jac_ratio >= 0.75):
+        if seq_ratio >= lyric_threshold or (len(norm_text.split()) >= 3 and jac_ratio >= 0.80):
             label = entry.get("song_title") or "that song"
             return (
                 True,

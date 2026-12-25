@@ -1,9 +1,10 @@
 """Sarvam AI client for Antakshari AI.
 
-Integrates three Sarvam APIs using a single SARVAM_API_KEY:
+Integrates four Sarvam APIs using a single SARVAM_API_KEY:
 1. Saaras (saaras:v4)  -> Speech-to-Text in `translit` mode (English/Latin letters)
 2. Sarvam-105B (/v2)   -> Real-song verifier (NEVER used for letter matching!)
 3. Bulbul (bulbul:v3)  -> Voice host announcing the next sound ("ab N se gaao!")
+4. Mayura (mayura:v1)  -> Hints and song cards in each player's own language
 
 Supports MOCK_MODE=true (or missing API key) so the UI & game loop work without
 spending credits.
@@ -11,9 +12,12 @@ spending credits.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
+
+from .songbank import SongBank
 
 try:
     import httpx
@@ -27,6 +31,7 @@ except ImportError:  # pragma: no cover
     pass
 
 SARVAM_BASE = "https://api.sarvam.ai"
+logger = logging.getLogger("antakshri.sarvam")
 
 ANNOUNCE_TEMPLATES: Dict[str, str] = {
     "hi-IN": "Ab {letter} se gaao!",
@@ -41,30 +46,6 @@ ANNOUNCE_TEMPLATES: Dict[str, str] = {
     "en-IN": "Your turn! Sing from {letter}!",
 }
 
-# Known fun songs for instant heuristic/mock verification during demos.
-DEMO_REAL_SONGS: Dict[str, Dict[str, str]] = {
-    "lag ja gale": {"title": "Lag Ja Gale", "language": "hi-IN"},
-    "kal ho naa ho": {"title": "Kal Ho Naa Ho", "language": "hi-IN"},
-    "tunak tunak": {"title": "Tunak Tunak Tun", "language": "pa-IN"},
-    "mundian to bach": {"title": "Mundian To Bach Ke", "language": "pa-IN"},
-    "naatu naatu": {"title": "Naatu Naatu", "language": "te-IN"},
-    "nodi bhora": {"title": "Nodi Bhora Dheu", "language": "bn-IN"},
-    "nodi": {"title": "Nodi Bhora Dheu", "language": "bn-IN"},
-    "tumi jake": {"title": "Tumi Jake Bhalobasho", "language": "bn-IN"},
-    "ami je tomar": {"title": "Ami Je Tomar", "language": "bn-IN"},
-    "munbe vaa": {"title": "Munbe Vaa", "language": "ta-IN"},
-    "rowdy baby": {"title": "Rowdy Baby", "language": "ta-IN"},
-    "kesariya": {"title": "Kesariya", "language": "hi-IN"},
-    "chaiyya chaiyya": {"title": "Chaiyya Chaiyya", "language": "hi-IN"},
-    "channa mereya": {"title": "Channa Mereya", "language": "hi-IN"},
-    "dilbaro": {"title": "Dilbaro", "language": "hi-IN"},
-    "tum hi ho": {"title": "Tum Hi Ho", "language": "hi-IN"},
-    "apna bana le": {"title": "Apna Bana Le", "language": "hi-IN"},
-    "brown munde": {"title": "Brown Munde", "language": "pa-IN"},
-    "laung da lashkara": {"title": "Laung Da Lashkara", "language": "pa-IN"},
-    "lover": {"title": "Lover", "language": "pa-IN"},
-}
-
 LANGUAGE_LABELS: Dict[str, str] = {
     "hi-IN": "Hindi",
     "pa-IN": "Punjabi",
@@ -75,7 +56,7 @@ LANGUAGE_LABELS: Dict[str, str] = {
     "gu-IN": "Gujarati",
     "kn-IN": "Kannada",
     "ml-IN": "Malayalam",
-    "or-IN": "Odia",
+    "od-IN": "Odia",
     "as-IN": "Assamese",
     "en-IN": "English",
     "unknown": "Auto",
@@ -87,8 +68,18 @@ def build_announcement_text(next_sound: str, language_code: str = "hi-IN") -> st
     return template.format(letter=next_sound.upper())
 
 
+def extract_json(content: Optional[str]) -> Dict[str, Any]:
+    """Pull the JSON object out of an LLM reply; raises ValueError if there is none."""
+    match = re.search(r"\{.*\}", content or "", re.DOTALL)
+    if not match:
+        raise ValueError("The model returned no JSON")
+    return json.loads(match.group(0))
+
+
 class SarvamClient:
-    def __init__(self) -> None:
+    def __init__(self, bank: Optional[SongBank] = None) -> None:
+        self.bank = bank or SongBank()
+        self._translations: Dict[Tuple[str, str], str] = {}
         self.api_key = os.getenv("SARVAM_API_KEY", "").strip()
         env_mock = os.getenv("MOCK_MODE", "true").strip().lower() in ("1", "true", "yes")
         self.has_real_key = bool(self.api_key and self.api_key != "your_sarvam_api_key_here")
@@ -96,7 +87,7 @@ class SarvamClient:
         self.stt_model = os.getenv("SARVAM_STT_MODEL", "saaras:v4").strip()
         self.tts_model = os.getenv("SARVAM_TTS_MODEL", "bulbul:v3").strip()
         self.tts_speaker = os.getenv("SARVAM_TTS_SPEAKER", "shubh").strip()
-        self.chat_model = os.getenv("SARVAM_CHAT_MODEL", "sarvam-105b").strip()
+        self.chat_model = os.getenv("SARVAM_CHAT_MODEL", "sarvam-105b-conversations").strip()
 
     @property
     def status(self) -> Dict[str, Any]:
@@ -179,18 +170,20 @@ class SarvamClient:
                 "source": "rule",
             }
 
+        # Songs on our list need no LLM call: instant and always right.
+        known = self.bank.identify(cleaned)
+        if known:
+            return {
+                "is_real_song": True,
+                "song_title": known.title,
+                "language": known.language_code,
+                "about": known.about,
+                "confidence": 0.95,
+                "reason": f'Matched "{known.title}" on the song list.',
+                "source": "song_list",
+            }
+
         if self.mock_mode:
-            lowered = cleaned.lower()
-            for key, info in DEMO_REAL_SONGS.items():
-                if key in lowered:
-                    return {
-                        "is_real_song": True,
-                        "song_title": info["title"],
-                        "language": info["language"],
-                        "confidence": 0.92,
-                        "reason": f'Matched "{info["title"]}" (demo verifier).',
-                        "source": "mock",
-                    }
             # In mock mode, allow reasonably multi-word inputs so friends can test freely.
             return {
                 "is_real_song": True,
@@ -206,16 +199,19 @@ class SarvamClient:
             "Given a short transliterated line sung by a player (from speech-to-text, so minor "
             "spelling variations are fine), decide whether it is a real song lyric in any Indian "
             "language or English, versus gibberish or random filler words.\n"
+            "Only give song_title if you are sure of it, otherwise null. Never guess a title.\n"
             "Do NOT judge starting or ending letters.\n"
             "Respond ONLY with valid JSON: "
             '{"is_real_song": true/false, "song_title": string or null, '
-            '"language": string, "confidence": 0.0-1.0, "reason": "short fun explanation"}'
+            '"film_or_artist": string or null, "confidence": 0.0-1.0, "reason": "short fun explanation"}'
         )
 
         payload = {
             "model": self.chat_model,
             "temperature": 0.1,
-            "max_tokens": 220,
+            # sarvam-105b spends reasoning tokens from this budget first; too small a
+            # number leaves the answer empty.
+            "max_tokens": 400 if self.chat_model.endswith("-conversations") else 4096,
             "messages": [
                 {"role": "system", "content": prompt},
                 {
@@ -239,35 +235,76 @@ class SarvamClient:
                 resp.raise_for_status()
                 data = resp.json()
 
-            raw_content = data["choices"][0]["message"]["content"].strip()
-            match = re.search(r"\{.*\}", raw_content, re.DOTALL)
-            parsed = json.loads(match.group(0) if match else raw_content)
+            parsed = extract_json(data["choices"][0]["message"].get("content"))
+            title = parsed.get("song_title") or None
+            listed = self.bank.find_title(title)
+            source = parsed.get("film_or_artist")
+            about = listed.about if listed else (f"{title}. It comes from: {source}." if title and source else None)
             return {
-                "is_real_song": bool(parsed.get("is_real_song", True)),
-                "song_title": parsed.get("song_title") or None,
-                "language": parsed.get("language") or language_code,
-                "confidence": float(parsed.get("confidence", 0.7)),
-                "reason": str(parsed.get("reason", "Checked by Sarvam-105B.")),
+                "is_real_song": parsed.get("is_real_song") is True,
+                "song_title": listed.title if listed else title,
+                "language": listed.language_code if listed else language_code,
+                "about": about,
+                "confidence": float(parsed.get("confidence") or 0.7),
+                "reason": str(parsed.get("reason") or "Checked by Sarvam 105B."),
                 "source": self.chat_model,
             }
         except Exception as exc:
-            # Fail open on transient verifier errors so the party game keeps moving.
+            # Keep the party moving, but say so: the game gives fewer points for these.
+            logger.warning("Song check failed: %s: %s", type(exc).__name__, exc)
             return {
                 "is_real_song": True,
+                "unverified": True,
                 "song_title": None,
                 "language": language_code,
-                "confidence": 0.5,
-                "reason": f"Song verifier unavailable ({type(exc).__name__}); letting it slide!",
+                "confidence": 0.0,
+                "reason": "The song check is unavailable right now.",
                 "source": "fallback",
             }
+
+    async def translate(self, text: str, language_code: str) -> str:
+        """Translate short English text for a player; falls back to English."""
+        if self.mock_mode or language_code == "en-IN" or language_code not in ANNOUNCE_TEMPLATES:
+            return text
+        key = (text, language_code)
+        if key in self._translations:
+            return self._translations[key]
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.post(
+                    f"{SARVAM_BASE}/translate",
+                    headers=self._headers(),
+                    json={
+                        "input": text,
+                        "source_language_code": "en-IN",
+                        "target_language_code": language_code,
+                        "model": "mayura:v1",
+                        "mode": "modern-colloquial",
+                    },
+                )
+                resp.raise_for_status()
+                translated = resp.json().get("translated_text") or text
+        except Exception as exc:
+            logger.warning("Translation failed: %s: %s", type(exc).__name__, exc)
+            return text
+        if len(self._translations) > 2000:
+            self._translations.clear()
+        self._translations[key] = translated
+        return translated
 
     async def synthesize_announcement(
         self,
         next_sound: str,
         target_language_code: str = "hi-IN",
+        song_title: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Generate Bulbul voice audio announcing the next starting sound."""
+        """Bulbul names the song (if known) and calls the next starting sound."""
         text = build_announcement_text(next_sound, target_language_code)
+        if song_title:
+            text = f"{song_title}! {text}"
+        return await self.speak(text, target_language_code)
+
+    async def speak(self, text: str, target_language_code: str = "hi-IN") -> Dict[str, Any]:
         if self.mock_mode:
             return {
                 "text": text,
@@ -303,7 +340,8 @@ class SarvamClient:
                 "language_code": target_language_code,
                 "mock": False,
             }
-        except Exception:
+        except Exception as exc:
+            logger.warning("Bulbul failed: %s: %s", type(exc).__name__, exc)
             return {
                 "text": text,
                 "audio_base64": None,

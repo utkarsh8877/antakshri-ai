@@ -1,0 +1,305 @@
+# title | film, album or artist | year (optional)
+# The title is what players sing and what the AI answers with. No lyrics are stored.
+[hi-IN]
+Apna Bana Le | Bhediya | 2022
+Abhi Na Jao Chhod Kar | Hum Dono | 1961
+Aaj Phir Jeene Ki Tamanna Hai | Guide | 1965
+Ae Dil Hai Mushkil | Ae Dil Hai Mushkil | 2016
+Agar Tum Saath Ho | Tamasha | 2015
+Badtameez Dil | Yeh Jawaani Hai Deewani | 2013
+Balam Pichkari | Yeh Jawaani Hai Deewani | 2013
+Bole Chudiyan | Kabhi Khushi Kabhie Gham | 2001
+Bekhayali | Kabir Singh | 2019
+Bheegi Bheegi Raaton Mein | Ajanabee | 1974
+Bholi Si Surat | Dil To Pagal Hai | 1997
+Chaiyya Chaiyya | Dil Se | 1998
+Channa Mereya | Ae Dil Hai Mushkil | 2016
+Chura Liya Hai Tumne | Yaadon Ki Baaraat | 1973
+Chaudhvin Ka Chand | Chaudhvin Ka Chand | 1960
+Dola Re Dola | Devdas | 2002
+Dil Chahta Hai | Dil Chahta Hai | 2001
+Dil To Pagal Hai | Dil To Pagal Hai | 1997
+Dil Dhadakne Do | Zindagi Na Milegi Dobara | 2011
+Deewani Mastani | Bajirao Mastani | 2015
+Dhoom Machale | Dhoom | 2004
+Dheere Dheere Se Meri Zindagi | Aashiqui | 1990
+Ek Ladki Ko Dekha | 1942: A Love Story | 1994
+Ek Ajnabee Haseena Se | Ajanabee | 1974
+Fevicol Se | Dabangg 2 | 2012
+Galliyan | Ek Villain | 2014
+Gerua | Dilwale | 2015
+Gulabi Aankhen | The Train | 1970
+Ghungroo | War | 2019
+Ghar More Pardesiya | Kalank | 2019
+Ghoomar | Padmaavat | 2018
+Hawa Hawai | Mr. India | 1987
+Har Dil Jo Pyar Karega | Har Dil Jo Pyar Karega | 2000
+Hawayein | Jab Harry Met Sejal | 2017
+Ilahi | Yeh Jawaani Hai Deewani | 2013
+Iktara | Wake Up Sid | 2009
+Ishq Wala Love | Student of the Year | 2012
+Jai Ho | Slumdog Millionaire | 2008
+Janam Janam | Dilwale | 2015
+Jashn-e-Bahaaraa | Jodhaa Akbar | 2008
+Jhoome Jo Pathaan | Pathaan | 2023
+Jhumka Gira Re | Mera Saaya | 1966
+Jhoom Barabar Jhoom | Jhoom Barabar Jhoom | 2007
+Kal Ho Naa Ho | Kal Ho Naa Ho | 2003
+Kesariya | Brahmastra | 2022
+Kabira | Yeh Jawaani Hai Deewani | 2013
+Kun Faya Kun | Rockstar | 2011
+Kajra Re | Bunty Aur Babli | 2005
+Khairiyat | Chhichhore | 2019
+Khalibali | Padmaavat | 2018
+Khwaja Mere Khwaja | Jodhaa Akbar | 2008
+Khaike Paan Banaraswala | Don | 1978
+Lag Ja Gale | Woh Kaun Thi | 1964
+Lungi Dance | Chennai Express | 2013
+London Thumakda | Queen | 2014
+Maahi Ve | Kal Ho Naa Ho | 2003
+Mere Sapno Ki Rani | Aradhana | 1969
+Malhari | Bajirao Mastani | 2015
+Matargashti | Tamasha | 2015
+Mere Samne Wali Khidki Mein | Padosan | 1968
+Nagada Sang Dhol | Goliyon Ki Raasleela Ram-Leela | 2013
+Nashe Si Chadh Gayi | Befikre | 2016
+Naina Da Kya Kasoor | Andhadhun | 2018
+O Saathi Re | Muqaddar Ka Sikandar | 1978
+O Re Piya | Aaja Nachle | 2007
+Om Shanti Om | Karz | 1980
+Papa Kehte Hain | Qayamat Se Qayamat Tak | 1988
+Pehla Nasha | Jo Jeeta Wohi Sikandar | 1992
+Pal Pal Dil Ke Paas | Blackmail | 1973
+Pee Loon | Once Upon a Time in Mumbaai | 2010
+Phoolon Ka Taron Ka | Hare Rama Hare Krishna | 1971
+Raabta | Agent Vinod | 2012
+Roop Tera Mastana | Aradhana | 1969
+Rang De Basanti | Rang De Basanti | 2006
+Raataan Lambiyan | Shershaah | 2021
+Senorita | Zindagi Na Milegi Dobara | 2011
+Suraj Hua Maddham | Kabhi Khushi Kabhie Gham | 2001
+Samjhawan | Humpty Sharma Ki Dulhania | 2014
+Sheila Ki Jawani | Tees Maar Khan | 2010
+Tum Hi Ho | Aashiqui 2 | 2013
+Tujhe Dekha To | Dilwale Dulhania Le Jayenge | 1995
+Tum Se Hi | Jab We Met | 2007
+Tharki Chokro | PK | 2014
+Ullu Ka Pattha | Jagga Jasoos | 2017
+Uff Teri Adaa | Karthik Calling Karthik | 2010
+Ve Maahi | Kesari | 2019
+Woh Lamhe | Zeher | 2005
+Vaaste | Dhvani Bhanushali | 2019
+Ye Jo Des Hai Tera | Swades | 2004
+Yeh Ishq Hai | Jab We Met | 2007
+Yeh Dosti | Sholay | 1975
+Yeh Dil Deewana | Pardes | 1997
+Zinda | Bhaag Milkha Bhaag | 2013
+[pa-IN]
+Amplifier | Imran Khan | 2009
+Bolo Ta Ra Ra | Daler Mehndi | 1995
+Born To Shine | Diljit Dosanjh | 2020
+Brown Munde | AP Dhillon | 2020
+Cheques | Shubh | 2023
+Do You Know | Diljit Dosanjh | 2016
+Elevated | Shubh | 2021
+Excuses | AP Dhillon | 2020
+Hass Hass | Diljit Dosanjh and Sia | 2023
+High Rated Gabru | Guru Randhawa | 2017
+Ikk Kudi | Udta Punjab | 2016
+Kala Chashma | Amar Arshi |
+Lahore | Guru Randhawa | 2017
+Laung Da Lashkara | Patiala House | 2011
+Lover | Diljit Dosanjh | 2021
+Mundian To Bach Ke | Panjabi MC | 1998
+Naah | Harrdy Sandhu | 2017
+Nachde Ne Saare | Baar Baar Dekho | 2016
+Pasoori | Ali Sethi and Shae Gill | 2022
+Patiala Peg | Diljit Dosanjh | 2014
+Qismat | Ammy Virk | 2017
+So High | Sidhu Moose Wala | 2017
+Softly | Karan Aujla | 2023
+Suit Suit | Guru Randhawa | 2017
+Tunak Tunak Tun | Daler Mehndi | 1998
+We Rollin | Shubh | 2021
+[bn-IN]
+Amake Amar Moto Thakte Dao | Autograph | 2010
+Ami Chini Go Chini | Rabindranath Tagore |
+Bela Bose | Anjan Dutt | 1994
+Boba Tunnel | Chotushkone | 2014
+Bojhena Shey Bojhena | Bojhena Shey Bojhena | 2012
+Coffee Houser Sei Adda | Manna Dey |
+Dugga Elo | Monali Thakur |
+Ei Poth Jodi Na Shesh Hoy | Saptapadi | 1961
+Ekla Chalo Re | Rabindranath Tagore |
+Khelbo Holi Rong Debo Na | Ekanto Apon | 1987
+Lal Paharir Deshe Ja | Bengali folk |
+Mone Pore Ruby Ray | R. D. Burman |
+Mon Majhi Re | Boss | 2013
+Nodi Bhora Dheu | Bengali folk |
+Purano Sei Diner Kotha | Rabindranath Tagore |
+Tomake Chai | Kabir Suman | 1992
+Tumi Jake Bhalobasho | Praktan | 2016
+[ta-IN]
+Aalaporan Tamizhan | Mersal | 2017
+Arabic Kuthu | Beast | 2022
+Badass | Leo | 2023
+Chinna Chinna Aasai | Roja | 1992
+Danga Maari Oodhari | Anegan | 2015
+Ennodu Nee Irundhaal | I | 2015
+Enjoy Enjaami | Dhee and Arivu | 2021
+Hosanna | Vinnaithaandi Varuvaayaa | 2010
+Hukum | Jailer | 2023
+Idhazhin Oram | 3 | 2012
+Kaavaalaa | Jailer | 2023
+Kannaana Kanney | Viswasam | 2019
+Mukkala Mukkabala | Kadhalan | 1994
+Munbe Vaa | Sillunu Oru Kaadhal | 2006
+Naan Autokaaran | Baashha | 1995
+Nenjukkul Peidhidum | Vaaranam Aayiram | 2008
+Nila Kaigirathu | Indira | 1995
+Omana Penne | Vinnaithaandi Varuvaayaa | 2010
+Pathala Pathala | Vikram | 2022
+Rakkamma Kaiya Thattu | Thalapathi | 1991
+Rowdy Baby | Maari 2 | 2018
+Sodakku | Thaanaa Serndha Koottam | 2018
+Thalli Pogathey | Achcham Yenbadhu Madamaiyada | 2016
+Urvasi Urvasi | Kadhalan | 1994
+Vaathi Coming | Master | 2021
+Vennilave Vennilave | Minsara Kanavu | 1997
+Why This Kolaveri Di | 3 | 2011
+[te-IN]
+Abbanee Tiyyani | Jagadeka Veerudu Athiloka Sundari | 1990
+Adiga Adiga | Ninnu Kori | 2017
+Blockbuster | Sarrainodu | 2016
+Butta Bomma | Ala Vaikunthapurramuloo | 2020
+Choosi Chudangane | Chalo | 2018
+Chuttamalle | Devara | 2024
+Dheevara | Baahubali: The Beginning | 2015
+Dosti | RRR | 2021
+Inkem Inkem Inkem Kaavaale | Geetha Govindam | 2018
+Jai Balayya | Akhanda | 2021
+Kevvu Keka | Gabbar Singh | 2012
+Komuram Bheemudo | RRR | 2021
+Kurchi Madathapetti | Guntur Kaaram | 2024
+Maate Vinadhuga | Taxiwaala | 2018
+Naatu Naatu | RRR | 2021
+Nuvvostanante | Varsham | 2004
+Oo Antava | Pushpa: The Rise | 2021
+Peelings | Pushpa 2: The Rule | 2024
+Ramuloo Ramulaa | Ala Vaikunthapurramuloo | 2020
+Ringa Ringa | Arya 2 | 2009
+Saami Saami | Pushpa: The Rise | 2021
+Samajavaragamana | Ala Vaikunthapurramuloo | 2020
+Seeti Maar | Duvvada Jagannadham | 2017
+Srivalli | Pushpa: The Rise | 2021
+Top Lesi Poddi | Iddarammayilatho | 2013
+Vachinde | Fidaa | 2017
+Yenti Yenti | Geetha Govindam | 2018
+[mr-IN]
+Adhir Man Jhale | Nilkanth Master | 2015
+Apsara Aali | Natarang | 2010
+Chandra | Chandramukhi | 2022
+Dhagala Lagli Kala | Marathi classic |
+Gulabi Sadi | Sanju Rathod | 2024
+Hi Chal Turu Turu | Jaywant Kulkarni |
+Jeev Rangla | Jogwa | 2009
+Khel Mandala | Natarang | 2010
+Kombdi Palali | Jatra | 2006
+Lallati Bhandar | Jogwa | 2009
+Mala Ved Laagale | Timepass | 2014
+Man Udhan Varyache | Aga Bai Arrecha | 2004
+Reshmachya Reghanni | Asha Bhosle |
+Sairat Zaala Ji | Sairat | 2016
+Shantabai | Marathi party song |
+Tik Tik Vajate Dokyat | Duniyadari | 2013
+Wajle Ki Bara | Natarang | 2010
+Yad Lagla | Sairat | 2016
+Zingaat | Sairat | 2016
+[gu-IN]
+Chaar Bangdi Vali Gaadi | Kinjal Dave |
+Chogada | Loveyatri | 2018
+Dholida Dhol Re Vagad | Garba song |
+Gori Radha Ne Kalo Kaan | Garba song |
+Khalasi | Coke Studio Bharat | 2023
+Mor Bani Thanghat Kare | Gujarati folk |
+Nagar Nandji Na Lal | Garba song |
+Odhaji | Gujarati folk |
+Pankhida Tu Uddi Jaje | Garba song |
+Sanedo | Gujarati folk |
+Tara Vina Shyam | Garba song |
+Vhalam Aavo Ne | Love Ni Bhavai | 2017
+[kn-IN]
+Anisuthide Yaako Indu | Mungaru Male | 2006
+Belageddu | Kirik Party | 2016
+Bombe Helutaithe | Raajakumara | 2017
+Huttidare Kannada Naadalli | Aakasmika | 1993
+Jotheyali Jothe Jotheyali | Geetha | 1981
+Karabuu | Pogaru |
+Kunidu Kunidu Baare | Mungaru Male | 2006
+Minchagi Neenu Baralu | Gaalipata | 2008
+Naguva Nayana | Pallavi Anupallavi | 1983
+Neenade Naa | Yuvarathnaa | 2021
+Ra Ra Rakkamma | Vikrant Rona | 2022
+Salaam Rocky Bhai | KGF: Chapter 1 | 2018
+Singara Siriye | Kantara | 2022
+Toofan | KGF: Chapter 2 | 2022
+Varaha Roopam | Kantara | 2022
+[ml-IN]
+Aluva Puzha | Premam | 2015
+Armadham | Aavesham | 2024
+Darshana | Hridayam | 2022
+Illuminati | Aavesham | 2024
+Jimikki Kammal | Velipadinte Pusthakam | 2017
+Kalapakkaara | King of Kotha | 2023
+Kizhakku Pookkum | Anwar | 2010
+Kudukku | Love Action Drama | 2019
+Lajjavathiye | 4 the People | 2004
+Malare | Premam | 2015
+Manikya Malaraya Poovi | Oru Adaar Love | 2018
+Onakka Munthiri | Hridayam | 2022
+Onnam Ragam Paadi | Thoovanathumbikal | 1987
+Parudeesa | Bheeshma Parvam | 2022
+Pramadavanam | His Highness Abdullah | 1990
+Scene Contra | Premam | 2015
+Thumbi Vaa | Olangal | 1982
+Uyire | Minnal Murali | 2021
+[en-IN]
+Believer | Imagine Dragons | 2017
+Billie Jean | Michael Jackson | 1982
+Blank Space | Taylor Swift | 2014
+Blinding Lights | The Weeknd | 2019
+Bohemian Rhapsody | Queen | 1975
+Counting Stars | OneRepublic | 2013
+Dancing Queen | ABBA | 1976
+Demons | Imagine Dragons | 2012
+Don't Stop Believin' | Journey | 1981
+Every Breath You Take | The Police | 1983
+Fix You | Coldplay | 2005
+Girls Like You | Maroon 5 | 2018
+Grenade | Bruno Mars | 2010
+Happy | Pharrell Williams | 2013
+Hey Jude | The Beatles | 1968
+Hotel California | Eagles | 1976
+Imagine | John Lennon | 1971
+Jolene | Dolly Parton | 1973
+Just the Way You Are | Bruno Mars | 2010
+Kiss Me | Sixpence None the Richer | 1997
+Let It Be | The Beatles | 1970
+Love Story | Taylor Swift | 2008
+Night Changes | One Direction | 2014
+Numb | Linkin Park | 2003
+Perfect | Ed Sheeran | 2017
+Radioactive | Imagine Dragons | 2012
+Rolling in the Deep | Adele | 2010
+Shake It Off | Taylor Swift | 2014
+Shape of You | Ed Sheeran | 2017
+Someone Like You | Adele | 2011
+Thinking Out Loud | Ed Sheeran | 2014
+Umbrella | Rihanna | 2007
+Unstoppable | Sia | 2016
+Uptown Funk | Mark Ronson and Bruno Mars | 2014
+Viva la Vida | Coldplay | 2008
+Waka Waka | Shakira | 2010
+Yellow | Coldplay | 2000
+Yesterday | The Beatles | 1965
+Zombie | The Cranberries | 1994

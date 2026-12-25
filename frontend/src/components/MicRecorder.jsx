@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 
-export default function MicRecorder({ disabled, onAudioReady, isBusy }) {
+export default function MicRecorder({ disabled, onStart, onAudioReady, isBusy }) {
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [micError, setMicError] = useState("");
@@ -31,18 +31,19 @@ export default function MicRecorder({ disabled, onAudioReady, isBusy }) {
 
       recorder.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(chunksRef.current, { type: "audio/webm" });
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
         if (blob.size > 0) onAudioReady(blob);
       };
 
       recorder.start();
+      onStart?.();
       setRecording(true);
       setElapsed(0);
       timerRef.current = setInterval(() => {
         setElapsed((prev) => {
-          if (prev >= 29) {
+          if (prev >= 27) {
             stopRecording();
-            return 30;
+            return 28;
           }
           return prev + 1;
         });

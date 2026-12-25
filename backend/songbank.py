@@ -1,0 +1,131 @@
+"""Curated song list: identifies what was sung, picks the AI's songs and builds hints.
+
+The AI only ever sings or hints at songs from songs.txt, so it can't invent one.
+"""
+from __future__ import annotations
+
+import random
+import re
+from dataclasses import dataclass
+from difflib import SequenceMatcher
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional
+
+from .dedup import normalize_title
+from .phonetics import extract_words, get_first_sound, get_last_sound, sounds_match
+
+SONGS_FILE = Path(__file__).resolve().parent / "songs.txt"
+LANGUAGE_NAMES = {
+    "hi-IN": "Hindi", "pa-IN": "Punjabi", "bn-IN": "Bengali", "ta-IN": "Tamil",
+    "te-IN": "Telugu", "mr-IN": "Marathi", "gu-IN": "Gujarati", "kn-IN": "Kannada",
+    "ml-IN": "Malayalam", "en-IN": "English",
+}
+
+
+def _loose(text: str) -> str:
+    """Spelling-tolerant key: 'Chhaiyyaa' and 'chaiya' collapse to the same letters."""
+    out = re.sub(r"[^a-z0-9 ]", "", (text or "").lower().replace("-", " "))
+    for a, b in (("chh", "ch"), ("sh", "s"), ("ph", "f"), ("w", "v"), ("z", "j"), ("ee", "i"), ("oo", "u"), ("th", "t"), ("dh", "d")):
+        out = out.replace(a, b)
+    out = re.sub(r"(.)\1+", r"\1", out)
+    return " ".join(out.split())
+
+
+@dataclass(frozen=True)
+class Song:
+    title: str
+    source: str
+    year: Optional[str]
+    language_code: str
+
+    @property
+    def language(self) -> str:
+        return LANGUAGE_NAMES[self.language_code]
+
+    @property
+    def first_sound(self) -> str:
+        return get_first_sound(self.title)[0]
+
+    @property
+    def last_sound(self) -> str:
+        return get_last_sound(self.title)[0]
+
+    @property
+    def about(self) -> str:
+        year = f" ({self.year})" if self.year else ""
+        return f"{self.title} is a {self.language} song. It comes from: {self.source}{year}."
+
+    def hint(self, level: int) -> str:
+        if level == 1:
+            when = f" from {self.year}" if self.year else ""
+            words = len(self.title.replace("-", " ").split())
+            return f"A {self.language} song{when}. The title has {words} word{'s' if words > 1 else ''}."
+        if level == 2:
+            return f"Think of: {self.source}."
+        return f"It starts with the word: {self.title.replace('-', ' ').split()[0]}."
+
+
+def load_songs(path: Path = SONGS_FILE) -> List[Song]:
+    songs: List[Song] = []
+    lang = ""
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("["):
+            lang = line.strip("[]")
+            continue
+        title, source, year = [part.strip() for part in line.split("|")]
+        songs.append(Song(title, source, year or None, lang))
+    return songs
+
+
+class SongBank:
+    def __init__(self, songs: Optional[List[Song]] = None) -> None:
+        self.songs = songs if songs is not None else load_songs()
+
+    def find_title(self, title: Optional[str]) -> Optional[Song]:
+        """Map a title from the LLM ('Rowdy Baby (Maari 2)') onto the list."""
+        key = _loose(re.sub(r"\(.*?\)", "", title or ""))
+        if not key:
+            return None
+        best = max(self.songs, key=lambda s: SequenceMatcher(None, key, _loose(s.title)).ratio())
+        return best if SequenceMatcher(None, key, _loose(best.title)).ratio() >= 0.88 else None
+
+    def identify(self, sung_line: str) -> Optional[Song]:
+        """Find a listed song whose title is sung somewhere in the line."""
+        words = _loose(" ".join(extract_words(sung_line))).split()
+        best: Optional[Song] = None
+        best_score = 0.0
+        for song in self.songs:
+            title = _loose(" ".join(extract_words(song.title)))
+            size = len(title.split())
+            # A one-word title inside a longer line proves nothing ("happy", "perfect").
+            if size == 1 and len(words) > 2:
+                continue
+            for i in range(max(1, len(words) - size + 1)):
+                score = SequenceMatcher(None, " ".join(words[i:i + size]), title).ratio()
+                if score > best_score or (score == best_score and best and len(title) > len(_loose(best.title))):
+                    best, best_score = song, score
+        return best if best_score >= 0.9 else None
+
+    def pick(
+        self,
+        target_sound: Optional[str],
+        languages: Iterable[str],
+        played: Iterable[Dict[str, Any]],
+        any_language: bool = True,
+    ) -> Optional[Song]:
+        """Pick an unplayed song for the sound, preferring earlier languages."""
+        used = {normalize_title(p.get("song_title")) for p in played}
+        used |= {normalize_title(p.get("translit_text")) for p in played}
+        options = [
+            s for s in self.songs
+            if normalize_title(s.title) not in used
+            and (not target_sound or sounds_match(target_sound, s.first_sound))
+        ]
+        for lang in languages:
+            matches = [s for s in options if s.language_code == lang]
+            if matches:
+                return random.choice(matches)
+        return random.choice(options) if options and any_language else None
