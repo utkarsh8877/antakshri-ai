@@ -223,9 +223,7 @@ export default function App() {
             Match the <span className="accent">SOUND</span>!
           </h2>
           <p className="hero-sub">
-            Punjabi ending in <strong>&ldquo;na&rdquo;</strong>? Next player sings Bengali starting
-            with <strong>N</strong> (<em>&ldquo;nodi&rdquo;</em> ✅, <em>&ldquo;tumi&rdquo;</em> ❌).
-            Real songs only. Zero repeats!
+            Start with the last sound of the previous song. Real songs only. Zero repeats!
           </p>
 
           <section className="lobby-card">
