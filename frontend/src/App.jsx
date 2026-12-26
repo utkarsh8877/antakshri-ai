@@ -40,6 +40,7 @@ export default function App() {
   const [performance, setPerformance] = useState(null);
 
   const [typedLyric, setTypedLyric] = useState("");
+  const [singing, setSinging] = useState(false);
 
   // Note when the turn ends as soon as the news arrives, because the clock may only be
   // shown later, after the AI's song.
@@ -229,9 +230,13 @@ export default function App() {
   const isMyTurn = room && me && room.current_player_id === me.id && !room.winner && !performance;
   const aiIsThinking = !performance && room?.players.find((p) => p.id === room.current_player_id)?.is_ai;
   const isHost = room && me && room.players.find((p) => !p.is_ai)?.id === me.id;
+  // The host can also pass for a friend who has gone quiet.
+  const canPass = isMyTurn || (isHost && room.mode === "group" && !room.winner && !performance);
   const lastSong = room?.played_songs[room.played_songs.length - 1];
   const songCard = lastSong?.about[me?.language_code] || lastSong?.about["en-IN"];
-  const targetScripts = room?.target_scripts ? Object.entries(room.target_scripts) : [];
+  // Each letter once (Hindi and Marathi share a script), with the player's own first.
+  const myScript = room?.target_scripts?.[me?.language_code];
+  const targetScripts = [...new Set([myScript, ...Object.values(room?.target_scripts ?? {})])].filter(Boolean);
   const lastAnnouncement =
     feedback?.announcement_text ||
     (room?.target_sound ? `Ab ${room.target_sound} se gaao!` : "Sing any song to kick it off!");
@@ -431,8 +436,8 @@ export default function App() {
 
               {!performance && targetScripts.length > 0 && (
                 <div className="script-hints">
-                  {targetScripts.map(([code, ch]) => (
-                    <span key={code} className="script-badge">
+                  {targetScripts.map((ch) => (
+                    <span key={ch} className={`script-badge ${ch === myScript ? "script-badge--mine" : ""}`}>
                       {ch}
                     </span>
                   ))}
@@ -481,8 +486,10 @@ export default function App() {
                 isBusy={busy}
                 onStart={() => {
                   stopAudio(); // so the mic never hears Bulbul
+                  setSinging(true);
                   markRecording(room.code).catch(() => {});
                 }}
+                onStop={() => setSinging(false)}
                 onAudioReady={handleAudioTurn}
               />
 
@@ -491,7 +498,14 @@ export default function App() {
                   Play again 🔁
                 </button>
               ) : (
-                isMyTurn && <HintPanel room={room} disabled={busy} />
+                <div className="turn-help">
+                  {isMyTurn && <HintPanel room={room} disabled={busy} />}
+                  {canPass && (
+                    <button type="button" className="btn btn--ghost" onClick={handleSkip} disabled={busy || singing}>
+                      Pass Mic ⏭
+                    </button>
+                  )}
+                </div>
               )}
 
               <details className="type-instead" open={isMock}>
@@ -517,14 +531,6 @@ export default function App() {
                   disabled={!isMyTurn || busy || !typedLyric.trim()}
                 >
                   Check!
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--ghost"
-                  onClick={handleSkip}
-                  disabled={busy || room.winner || !(isMyTurn || (isHost && room.mode === "group"))}
-                >
-                  Pass Mic ⏭
                 </button>
               </form>
 

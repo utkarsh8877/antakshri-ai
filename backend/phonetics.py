@@ -40,34 +40,118 @@ ASPIRATED: Dict[str, str] = {"KH": "K", "GH": "G", "JH": "J", "TH": "T", "DH": "
 
 # Friendly display scripts for the fun akshar card across languages.
 SOUND_SCRIPT_HINTS: Dict[str, Dict[str, str]] = {
-    "A": {"hi-IN": "अ", "pa-IN": "ਅ", "bn-IN": "অ", "ta-IN": "அ", "te-IN": "అ", "en-IN": "A"},
-    "B": {"hi-IN": "ब", "pa-IN": "ਬ", "bn-IN": "ব", "ta-IN": "ப", "te-IN": "బ", "en-IN": "B"},
-    "BH": {"hi-IN": "भ", "pa-IN": "ਭ", "bn-IN": "ভ", "ta-IN": "ப", "te-IN": "భ", "en-IN": "BH"},
-    "CH": {"hi-IN": "च", "pa-IN": "ਚ", "bn-IN": "চ", "ta-IN": "ச", "te-IN": "చ", "en-IN": "CH"},
-    "D": {"hi-IN": "द", "pa-IN": "ਦ", "bn-IN": "দ", "ta-IN": "த", "te-IN": "ద", "en-IN": "D"},
-    "DH": {"hi-IN": "ध", "pa-IN": "ਧ", "bn-IN": "ধ", "ta-IN": "த", "te-IN": "ధ", "en-IN": "DH"},
-    "E": {"hi-IN": "ए", "pa-IN": "ਏ", "bn-IN": "এ", "ta-IN": "எ", "te-IN": "ఎ", "en-IN": "E"},
-    "F": {"hi-IN": "फ", "pa-IN": "ਫ਼", "bn-IN": "ফ", "ta-IN": "ஃப", "te-IN": "ఫ", "en-IN": "F"},
-    "G": {"hi-IN": "ग", "pa-IN": "ਗ", "bn-IN": "গ", "ta-IN": "க", "te-IN": "గ", "en-IN": "G"},
-    "GH": {"hi-IN": "घ", "pa-IN": "ਘ", "bn-IN": "ঘ", "ta-IN": "க", "te-IN": "ఘ", "en-IN": "GH"},
-    "H": {"hi-IN": "ह", "pa-IN": "ਹ", "bn-IN": "হ", "ta-IN": "ஹ", "te-IN": "హ", "en-IN": "H"},
-    "I": {"hi-IN": "इ", "pa-IN": "ਇ", "bn-IN": "ই", "ta-IN": "இ", "te-IN": "ఇ", "en-IN": "I"},
-    "J": {"hi-IN": "ज", "pa-IN": "ਜ", "bn-IN": "জ", "ta-IN": "ஜ", "te-IN": "జ", "en-IN": "J"},
-    "JH": {"hi-IN": "झ", "pa-IN": "ਝ", "bn-IN": "ঝ", "ta-IN": "ஜ", "te-IN": "ఝ", "en-IN": "JH"},
-    "K": {"hi-IN": "क", "pa-IN": "ਕ", "bn-IN": "ক", "ta-IN": "க", "te-IN": "క", "en-IN": "K"},
-    "KH": {"hi-IN": "ख", "pa-IN": "ਖ", "bn-IN": "খ", "ta-IN": "க", "te-IN": "ఖ", "en-IN": "KH"},
-    "L": {"hi-IN": "ल", "pa-IN": "ਲ", "bn-IN": "ল", "ta-IN": "ல", "te-IN": "ల", "en-IN": "L"},
-    "M": {"hi-IN": "म", "pa-IN": "ਮ", "bn-IN": "ম", "ta-IN": "ம", "te-IN": "మ", "en-IN": "M"},
-    "N": {"hi-IN": "न", "pa-IN": "ਨ", "bn-IN": "ন", "ta-IN": "ந", "te-IN": "న", "en-IN": "N"},
-    "O": {"hi-IN": "ओ", "pa-IN": "ਓ", "bn-IN": "ও", "ta-IN": "ஒ", "te-IN": "ఒ", "en-IN": "O"},
-    "P": {"hi-IN": "प", "pa-IN": "ਪ", "bn-IN": "প", "ta-IN": "ப", "te-IN": "ప", "en-IN": "P"},
-    "R": {"hi-IN": "र", "pa-IN": "ਰ", "bn-IN": "র", "ta-IN": "ர", "te-IN": "ర", "en-IN": "R"},
-    "S": {"hi-IN": "स", "pa-IN": "ਸ", "bn-IN": "স", "ta-IN": "ச", "te-IN": "స", "en-IN": "S"},
-    "T": {"hi-IN": "त", "pa-IN": "ਤ", "bn-IN": "ত", "ta-IN": "த", "te-IN": "త", "en-IN": "T"},
-    "TH": {"hi-IN": "थ", "pa-IN": "ਥ", "bn-IN": "থ", "ta-IN": "த", "te-IN": "థ", "en-IN": "TH"},
-    "U": {"hi-IN": "उ", "pa-IN": "ਉ", "bn-IN": "উ", "ta-IN": "உ", "te-IN": "ఉ", "en-IN": "U"},
-    "V": {"hi-IN": "व", "pa-IN": "ਵ", "bn-IN": "ব", "ta-IN": "வ", "te-IN": "వ", "en-IN": "V"},
-    "Y": {"hi-IN": "य", "pa-IN": "ਯ", "bn-IN": "য", "ta-IN": "ய", "te-IN": "య", "en-IN": "Y"},
+    "A": {
+        "hi-IN": "अ", "pa-IN": "ਅ", "bn-IN": "অ", "ta-IN": "அ", "te-IN": "అ", "mr-IN": "अ",
+        "gu-IN": "અ", "kn-IN": "ಅ", "ml-IN": "അ", "od-IN": "ଅ", "en-IN": "A",
+    },
+    "B": {
+        "hi-IN": "ब", "pa-IN": "ਬ", "bn-IN": "ব", "ta-IN": "ப", "te-IN": "బ", "mr-IN": "ब",
+        "gu-IN": "બ", "kn-IN": "ಬ", "ml-IN": "ബ", "od-IN": "ବ", "en-IN": "B",
+    },
+    "BH": {
+        "hi-IN": "भ", "pa-IN": "ਭ", "bn-IN": "ভ", "ta-IN": "ப", "te-IN": "భ", "mr-IN": "भ",
+        "gu-IN": "ભ", "kn-IN": "ಭ", "ml-IN": "ഭ", "od-IN": "ଭ", "en-IN": "BH",
+    },
+    "CH": {
+        "hi-IN": "च", "pa-IN": "ਚ", "bn-IN": "চ", "ta-IN": "ச", "te-IN": "చ", "mr-IN": "च",
+        "gu-IN": "ચ", "kn-IN": "ಚ", "ml-IN": "ച", "od-IN": "ଚ", "en-IN": "CH",
+    },
+    "D": {
+        "hi-IN": "द", "pa-IN": "ਦ", "bn-IN": "দ", "ta-IN": "த", "te-IN": "ద", "mr-IN": "द",
+        "gu-IN": "દ", "kn-IN": "ದ", "ml-IN": "ദ", "od-IN": "ଦ", "en-IN": "D",
+    },
+    "DH": {
+        "hi-IN": "ध", "pa-IN": "ਧ", "bn-IN": "ধ", "ta-IN": "த", "te-IN": "ధ", "mr-IN": "ध",
+        "gu-IN": "ધ", "kn-IN": "ಧ", "ml-IN": "ധ", "od-IN": "ଧ", "en-IN": "DH",
+    },
+    "E": {
+        "hi-IN": "ए", "pa-IN": "ਏ", "bn-IN": "এ", "ta-IN": "எ", "te-IN": "ఎ", "mr-IN": "ए",
+        "gu-IN": "એ", "kn-IN": "ಎ", "ml-IN": "എ", "od-IN": "ଏ", "en-IN": "E",
+    },
+    "F": {
+        "hi-IN": "फ", "pa-IN": "ਫ਼", "bn-IN": "ফ", "ta-IN": "ஃப", "te-IN": "ఫ", "mr-IN": "फ",
+        "gu-IN": "ફ", "kn-IN": "ಫ", "ml-IN": "ഫ", "od-IN": "ଫ", "en-IN": "F",
+    },
+    "G": {
+        "hi-IN": "ग", "pa-IN": "ਗ", "bn-IN": "গ", "ta-IN": "க", "te-IN": "గ", "mr-IN": "ग",
+        "gu-IN": "ગ", "kn-IN": "ಗ", "ml-IN": "ഗ", "od-IN": "ଗ", "en-IN": "G",
+    },
+    "GH": {
+        "hi-IN": "घ", "pa-IN": "ਘ", "bn-IN": "ঘ", "ta-IN": "க", "te-IN": "ఘ", "mr-IN": "घ",
+        "gu-IN": "ઘ", "kn-IN": "ಘ", "ml-IN": "ഘ", "od-IN": "ଘ", "en-IN": "GH",
+    },
+    "H": {
+        "hi-IN": "ह", "pa-IN": "ਹ", "bn-IN": "হ", "ta-IN": "ஹ", "te-IN": "హ", "mr-IN": "ह",
+        "gu-IN": "હ", "kn-IN": "ಹ", "ml-IN": "ഹ", "od-IN": "ହ", "en-IN": "H",
+    },
+    "I": {
+        "hi-IN": "इ", "pa-IN": "ਇ", "bn-IN": "ই", "ta-IN": "இ", "te-IN": "ఇ", "mr-IN": "इ",
+        "gu-IN": "ઇ", "kn-IN": "ಇ", "ml-IN": "ഇ", "od-IN": "ଇ", "en-IN": "I",
+    },
+    "J": {
+        "hi-IN": "ज", "pa-IN": "ਜ", "bn-IN": "জ", "ta-IN": "ஜ", "te-IN": "జ", "mr-IN": "ज",
+        "gu-IN": "જ", "kn-IN": "ಜ", "ml-IN": "ജ", "od-IN": "ଜ", "en-IN": "J",
+    },
+    "JH": {
+        "hi-IN": "झ", "pa-IN": "ਝ", "bn-IN": "ঝ", "ta-IN": "ஜ", "te-IN": "ఝ", "mr-IN": "झ",
+        "gu-IN": "ઝ", "kn-IN": "ಝ", "ml-IN": "ഝ", "od-IN": "ଝ", "en-IN": "JH",
+    },
+    "K": {
+        "hi-IN": "क", "pa-IN": "ਕ", "bn-IN": "ক", "ta-IN": "க", "te-IN": "క", "mr-IN": "क",
+        "gu-IN": "ક", "kn-IN": "ಕ", "ml-IN": "ക", "od-IN": "କ", "en-IN": "K",
+    },
+    "KH": {
+        "hi-IN": "ख", "pa-IN": "ਖ", "bn-IN": "খ", "ta-IN": "க", "te-IN": "ఖ", "mr-IN": "ख",
+        "gu-IN": "ખ", "kn-IN": "ಖ", "ml-IN": "ഖ", "od-IN": "ଖ", "en-IN": "KH",
+    },
+    "L": {
+        "hi-IN": "ल", "pa-IN": "ਲ", "bn-IN": "ল", "ta-IN": "ல", "te-IN": "ల", "mr-IN": "ल",
+        "gu-IN": "લ", "kn-IN": "ಲ", "ml-IN": "ല", "od-IN": "ଲ", "en-IN": "L",
+    },
+    "M": {
+        "hi-IN": "म", "pa-IN": "ਮ", "bn-IN": "ম", "ta-IN": "ம", "te-IN": "మ", "mr-IN": "म",
+        "gu-IN": "મ", "kn-IN": "ಮ", "ml-IN": "മ", "od-IN": "ମ", "en-IN": "M",
+    },
+    "N": {
+        "hi-IN": "न", "pa-IN": "ਨ", "bn-IN": "ন", "ta-IN": "ந", "te-IN": "న", "mr-IN": "न",
+        "gu-IN": "ન", "kn-IN": "ನ", "ml-IN": "ന", "od-IN": "ନ", "en-IN": "N",
+    },
+    "O": {
+        "hi-IN": "ओ", "pa-IN": "ਓ", "bn-IN": "ও", "ta-IN": "ஒ", "te-IN": "ఒ", "mr-IN": "ओ",
+        "gu-IN": "ઓ", "kn-IN": "ಒ", "ml-IN": "ഒ", "od-IN": "ଓ", "en-IN": "O",
+    },
+    "P": {
+        "hi-IN": "प", "pa-IN": "ਪ", "bn-IN": "প", "ta-IN": "ப", "te-IN": "ప", "mr-IN": "प",
+        "gu-IN": "પ", "kn-IN": "ಪ", "ml-IN": "പ", "od-IN": "ପ", "en-IN": "P",
+    },
+    "R": {
+        "hi-IN": "र", "pa-IN": "ਰ", "bn-IN": "র", "ta-IN": "ர", "te-IN": "ర", "mr-IN": "र",
+        "gu-IN": "ર", "kn-IN": "ರ", "ml-IN": "ര", "od-IN": "ର", "en-IN": "R",
+    },
+    "S": {
+        "hi-IN": "स", "pa-IN": "ਸ", "bn-IN": "স", "ta-IN": "ச", "te-IN": "స", "mr-IN": "स",
+        "gu-IN": "સ", "kn-IN": "ಸ", "ml-IN": "സ", "od-IN": "ସ", "en-IN": "S",
+    },
+    "T": {
+        "hi-IN": "त", "pa-IN": "ਤ", "bn-IN": "ত", "ta-IN": "த", "te-IN": "త", "mr-IN": "त",
+        "gu-IN": "ત", "kn-IN": "ತ", "ml-IN": "ത", "od-IN": "ତ", "en-IN": "T",
+    },
+    "TH": {
+        "hi-IN": "थ", "pa-IN": "ਥ", "bn-IN": "থ", "ta-IN": "த", "te-IN": "థ", "mr-IN": "थ",
+        "gu-IN": "થ", "kn-IN": "ಥ", "ml-IN": "ഥ", "od-IN": "ଥ", "en-IN": "TH",
+    },
+    "U": {
+        "hi-IN": "उ", "pa-IN": "ਉ", "bn-IN": "উ", "ta-IN": "உ", "te-IN": "ఉ", "mr-IN": "उ",
+        "gu-IN": "ઉ", "kn-IN": "ಉ", "ml-IN": "ഉ", "od-IN": "ଉ", "en-IN": "U",
+    },
+    "V": {
+        "hi-IN": "व", "pa-IN": "ਵ", "bn-IN": "ব", "ta-IN": "வ", "te-IN": "వ", "mr-IN": "व",
+        "gu-IN": "વ", "kn-IN": "ವ", "ml-IN": "വ", "od-IN": "ୱ", "en-IN": "V",
+    },
+    "Y": {
+        "hi-IN": "य", "pa-IN": "ਯ", "bn-IN": "য", "ta-IN": "ய", "te-IN": "య", "mr-IN": "य",
+        "gu-IN": "ય", "kn-IN": "ಯ", "ml-IN": "യ", "od-IN": "ୟ", "en-IN": "Y",
+    },
 }
 
 FILLER_WORDS = {"hmm", "hm", "uh", "um", "ah", "aah", "oh", "ooh", "la", "laa", "nan"}

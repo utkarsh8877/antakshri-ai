@@ -468,6 +468,10 @@ h1, h2, h3, .display-font {
   font-size: 1rem;
 }
 
+.script-badge--mine {
+  background: var(--mango);
+}
+
 .bulbul-bubble {
   display: inline-flex;
   align-items: center;
@@ -787,7 +791,12 @@ h1, h2, h3, .display-font {
 .timer--low .timer-fill {
   background: #ff3d7f;
 }
-.hints {
+.turn-help {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 10px;
   margin: 14px 0;
 }
 .hint-list {
