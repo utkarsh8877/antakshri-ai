@@ -4,19 +4,19 @@ Play Antakshri across **any Indian language**! Friends join a live room, sing in
 
 ## Two Modes, One Engine
 - **Group:** friends join with a room code and the AI hosts. It names each song, calls the next sound in the next player's language and gives hints.
-- **Solo:** the AI is your opponent. It recognises your song, takes your last sound, plays a real song that starts with it (a 15-second iTunes preview) and gives you the next sound. It answers in the language you sang in whenever it can.
+- **Solo:** the AI is your opponent. It recognises your song, takes your last sound, plays a real song that starts with it (an iTunes preview of up to 15 seconds) and gives you the last sound heard in the clip. It answers in the language you sang in whenever it can.
 
 ## How Every Turn Works
 1. **Hear (`saaras:v4`, `mode: "translit"`):** turns singing in any language into Latin letters and detects the language.
 2. **Match the sound (plain Python, no LLM):** the last sound of one song must start the next. "Rowdy Ba**b**y" → "**B**rown Munde".
 3. **No repeats (plain Python):** blocks the same title or the same line.
-4. **Find the song:** checks our own list (`backend/songs.txt`) first, then asks `sarvam-105b-conversations`. Only gibberish is rejected. A song the AI doesn't know, or can't check, counts for 5 points, and the host only names a song that is on the list or whose title was sung.
+4. **Find the song:** checks our own list (`backend/songs.txt`) first, then asks `sarvam-105b-conversations`. `sarvam-prism` runs beside it and gives the probability that the line is gibberish. Only near-certain gibberish is rejected. A song the AI doesn't know, or can't check, counts for 5 points, and the host only names a song that is on the list or whose title was sung.
 5. **Speak (`bulbul:v3`):** names the song and calls the next sound in the next player's language.
 6. **Explain (`mayura:v1`):** hints and "What did they just sing?" cards appear in each player's language.
 
-**Rules:** 10 points a song, +5 on a streak, −2 per hint, 60 seconds a turn, first to 60 wins. If everyone passes, the sound resets. If the AI has no song left, you get 20 points.
+**Rules:** 10 points a song, +5 on a streak, −2 per hint, 60 seconds a turn, first to 60 wins. In solo, if you pass or run out of time, Bulbul sings from your sound and takes the points. In a room, the sound resets once everyone passes. If the AI has no song left, you get 20 points.
 
-**Add songs** in `backend/songs.txt`: one `title | film or artist | year` per line, under its language. Then run `python tools/fetch_previews.py` to find its audio clip.
+**Add songs** in `backend/songs.txt`: one `title | film or artist | year` per line, under its language. Then run `python tools/fetch_previews.py` to find its audio clip, and `python tools/find_endings.py` to find the last word sung in it.
 
 ## Deploy Live (One-Click, 3 Minutes)
 

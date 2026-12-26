@@ -1,16 +1,18 @@
 """Sarvam AI client for Antakshari AI.
 
-Integrates four Sarvam APIs using a single SARVAM_API_KEY:
+Integrates five Sarvam products using a single SARVAM_API_KEY:
 1. Saaras (saaras:v4)  -> Speech-to-Text in `translit` mode (English/Latin letters)
 2. Sarvam-105B (/v2)   -> Real-song verifier (NEVER used for letter matching!)
 3. Bulbul (bulbul:v3)  -> Voice host announcing the next sound ("ab N se gaao!")
 4. Mayura (mayura:v1)  -> Hints and song cards in each player's own language
+5. Sarvam Prism        -> How likely a line is gibberish, so real songs aren't rejected
 
 Supports MOCK_MODE=true (or missing API key) so the UI & game loop work without
 spending credits.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -31,6 +33,7 @@ except ImportError:  # pragma: no cover
     pass
 
 SARVAM_BASE = "https://api.sarvam.ai"
+GIBBERISH_CERTAINTY = 0.8  # below this, the singer gets the benefit of the doubt
 logger = logging.getLogger("antakshri.sarvam")
 
 ANNOUNCE_TEMPLATES: Dict[str, str] = {
@@ -103,6 +106,7 @@ class SarvamClient:
         self.stt_model = os.getenv("SARVAM_STT_MODEL", "saaras:v4").strip()
         self.tts_model = os.getenv("SARVAM_TTS_MODEL", "bulbul:v3").strip()
         self.tts_speaker = os.getenv("SARVAM_TTS_SPEAKER", "shubh").strip()
+        self.decision_model = os.getenv("SARVAM_DECISION_MODEL", "sarvam-prism").strip()
         self.chat_model = os.getenv("SARVAM_CHAT_MODEL", "sarvam-105b-conversations").strip()
 
     @property
@@ -113,6 +117,7 @@ class SarvamClient:
             "stt_model": self.stt_model,
             "tts_model": self.tts_model,
             "chat_model": self.chat_model,
+            "decision_model": self.decision_model,
         }
 
     def _headers(self) -> Dict[str, str]:
@@ -159,6 +164,37 @@ class SarvamClient:
             "language_code": payload.get("language_code") or language_code or "unknown",
             "mock": False,
         }
+
+    async def gibberish_probability(self, line: str) -> Optional[float]:
+        """Sarvam Prism's probability that a line has no real words, or None if it can't say."""
+        try:
+            async with httpx.AsyncClient(timeout=6.0) as client:
+                resp = await client.post(
+                    f"{SARVAM_BASE}/v2/systemone",
+                    headers={**self._headers(), "Content-Type": "application/json"},
+                    json={
+                        "model": self.decision_model,
+                        "state": line,
+                        "questions": {
+                            "gibberish": {
+                                "type": "noul",
+                                "instructions": (
+                                    "This is a line sung in an Indian language or English, written in Latin "
+                                    "letters by speech-to-text. Is it gibberish?"
+                                ),
+                                "criteria": {
+                                    "true": "Keyboard mashing or made-up sounds, with almost no real word in any language.",
+                                    "false": "It has real words, even if they are misspelt, misheard or in mixed languages.",
+                                },
+                            }
+                        },
+                    },
+                )
+                resp.raise_for_status()
+                return float(resp.json()["answers"]["gibberish"]["noul"])
+        except Exception as exc:
+            logger.warning("Prism failed: %s: %s", type(exc).__name__, exc)
+            return None
 
     async def verify_real_song(self, translit_text: str, language_code: str = "unknown") -> Dict[str, Any]:
         """Check whether the lyric looks like a real song (NOT letter matching!)."""
@@ -243,6 +279,8 @@ class SarvamClient:
             ],
         }
 
+        # Prism judges gibberish while 105B looks for the song, so the player waits only once.
+        gibberish_check = asyncio.create_task(self.gibberish_probability(cleaned))
         try:
             async with httpx.AsyncClient(timeout=20.0) as client:
                 resp = await client.post(
@@ -261,6 +299,12 @@ class SarvamClient:
             verdict = parsed.get("verdict")
             if verdict not in ("real", "unsure", "gibberish"):
                 raise ValueError(f"Unknown verdict {verdict!r}")
+            gibberish = await gibberish_check
+            # If Prism is unavailable, 105B's own verdict stands.
+            if verdict == "gibberish" and gibberish is not None and gibberish < GIBBERISH_CERTAINTY:
+                verdict = "unsure"
+            elif verdict == "unsure" and gibberish is not None and gibberish >= GIBBERISH_CERTAINTY:
+                verdict = "gibberish"
             title = parsed.get("song_title") or None
             listed = self.bank.find_title(title)
             # The model often names the wrong song, so the host only repeats a title that is
@@ -283,13 +327,14 @@ class SarvamClient:
         except Exception as exc:
             # Keep the party moving, but say so: the game gives fewer points for these.
             logger.warning("Song check failed: %s: %s", type(exc).__name__, exc)
+            gibberish = await gibberish_check
             return {
-                "is_real_song": True,
+                "is_real_song": gibberish is None or gibberish < GIBBERISH_CERTAINTY,
                 "unverified": True,
                 "song_title": None,
                 "language": language_code,
                 "confidence": 0.0,
-                "reason": "The song check is unavailable right now.",
+                "reason": "That doesn't sound like real words. Try another line!",
                 "source": "fallback",
             }
 

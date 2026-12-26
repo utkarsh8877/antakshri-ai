@@ -20,6 +20,9 @@ export default function PlayerSetup({
           <Avatar avatar={avatar} />
           <strong>{name.trim() || "Your name"}</strong>
         </div>
+        {mode === "solo" && (
+          <p className="setup-rule">Every song scores 10. If you pass or run out of time, Bulbul sings and takes the points.</p>
+        )}
       </section>
 
       <form

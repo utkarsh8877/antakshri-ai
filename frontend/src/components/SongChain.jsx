@@ -28,6 +28,7 @@ export default function SongChain({ room, me }) {
                 <small>
                   {[s.player_name, s.language_label !== "Auto" && s.language_label, `+${s.points}`].filter(Boolean).join(", ")}
                   {s.unverified && " (not checked)"}
+                  {s.last_word && <><br />Ended on “{s.last_word}”</>}
                 </small>
               </div>
               <b className="out">{s.last_sound}</b>

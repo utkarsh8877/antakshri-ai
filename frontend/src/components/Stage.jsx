@@ -2,6 +2,7 @@ import React from "react";
 import { DEMO_CLIPS } from "../lib/languages.js";
 import AiPerformance from "./AiPerformance.jsx";
 import Avatar from "./Avatar.jsx";
+import GameOver from "./GameOver.jsx";
 import HintPanel from "./HintPanel.jsx";
 import MicRecorder from "./MicRecorder.jsx";
 import TurnTimer from "./TurnTimer.jsx";
@@ -47,7 +48,7 @@ function Target({ room, me, onCopyCode, copied }) {
   );
 }
 
-function Feedback({ feedback }) {
+function Feedback({ feedback, byAi }) {
   const buzzed = BUZZED.includes(feedback.gate_failed);
   const starts = feedback.first_sound || feedback.heard_first_sound;
   const ends = feedback.next_sound || feedback.heard_last_sound;
@@ -58,9 +59,9 @@ function Feedback({ feedback }) {
         {buzzed && <strong>Buzz! </strong>}
         {buzzed ? feedback.message.replace(/^Nope! /, "") : feedback.message}
       </p>
-      {feedback.first_word && (
+      {feedback.first_word && !byAi && (
         <small>
-          Heard{language}: starts “{feedback.first_word}” ({starts}), ends “{feedback.last_word}” ({ends})
+          Heard{language}: “{feedback.transcript}”. Starts with {starts}, ends with {ends}.
         </small>
       )}
     </div>
@@ -75,27 +76,17 @@ export default function Stage({
   if (performance) {
     return (
       <main className="stage stage--away">
-        <AiPerformance performance={performance} playing={performance.playing} onSkip={onSkipPerformance} />
+        <AiPerformance
+          performance={performance}
+          playing={performance.playing}
+          skipLabel={room.winner ? "Skip to the result" : room.mode === "solo" ? "Skip to my turn" : "Skip"}
+          onSkip={onSkipPerformance}
+        />
       </main>
     );
   }
 
-  if (room.winner) {
-    return (
-      <main className="stage stage--won">
-        <div className="win">
-          <Avatar avatar={room.winner.avatar} />
-          <h2>{room.winner.id === me?.id ? "You win!" : `${room.winner.name} wins!`}</h2>
-          <p>
-            {room.winner.score} points, {room.total_songs} songs sung
-          </p>
-          <button type="button" className="btn btn--dark" onClick={onRestart} disabled={busy}>
-            Play again
-          </button>
-        </div>
-      </main>
-    );
-  }
+  if (room.winner) return <GameOver {...{ room, me, busy, onRestart }} />;
 
   const turn = isMyTurn
     ? "Your turn"
@@ -120,10 +111,15 @@ export default function Stage({
             {said}
           </p>
         )}
-        {feedback && <Feedback feedback={feedback} />}
+        {feedback && <Feedback feedback={feedback} byAi={room.players.find((p) => p.id === feedback.player_id)?.is_ai} />}
       </div>
 
-      <div className="controls">
+      {aiIsThinking ? (
+        <div className="thinking" aria-hidden="true">
+          <Avatar avatar="🐦" />
+          <span /><span /><span />
+        </div>
+      ) : <div className="controls">
         {isMyTurn && <HintPanel room={room} disabled={busy || singing} />}
         <MicRecorder
           disabled={!isMyTurn}
@@ -135,10 +131,10 @@ export default function Stage({
         {canPass && (
           <button type="button" className="side-btn side-btn--pass" onClick={onPass} disabled={busy || singing}>
             {isMyTurn ? "Pass" : "Pass for them"}
-            <small>Skip this turn</small>
+            <small>{room.mode === "solo" ? "Bulbul gets the points" : "Skip this turn"}</small>
           </button>
         )}
-      </div>
+      </div>}
 
       {isMyTurn && <details className="typing" open={isMock}>
         <summary>Can&apos;t sing right now? Type a line</summary>

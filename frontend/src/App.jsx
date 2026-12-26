@@ -94,7 +94,8 @@ export default function App() {
         if (msg.room) setRoom(msg.room);
         if (msg.type === "turn_result") {
           setFeedback(msg);
-          if (msg.accepted) setConfettiKey((k) => k + 1);
+          const singer = msg.room?.players.find((p) => p.id === msg.player_id);
+          if (msg.accepted && singer && !singer.is_ai) setConfettiKey((k) => k + 1);
           perform(msg);
         }
       };
