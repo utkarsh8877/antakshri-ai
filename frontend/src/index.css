@@ -196,6 +196,8 @@ h1:focus { outline: none; box-shadow: none; }
 .languages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .languages button { min-height: 60px; padding: 7px 4px 5px; border: 0; border-radius: 8px; background: var(--tint); font-size: 20px; font-weight: 700; line-height: 1.2; }
 .languages button:last-child { grid-column: span 2; }
+.levels { grid-template-columns: repeat(3, 1fr); }
+.levels button:last-child { grid-column: auto; }
 .languages small { display: block; color: var(--muted); }
 .languages button:hover { background: #f5dfe7; }
 .languages [aria-pressed="true"], .languages [aria-pressed="true"]:hover { background: var(--ink); color: var(--gold); }

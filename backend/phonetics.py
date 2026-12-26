@@ -38,6 +38,10 @@ ALIASES: Dict[str, str] = {
 # so an aspirated sound also accepts its plain partner (KH <-> K, TH <-> T ...).
 ASPIRATED: Dict[str, str] = {"KH": "K", "GH": "G", "JH": "J", "TH": "T", "DH": "D", "BH": "B"}
 
+# From the letters people find songs for quickly to the ones that leave them stuck.
+# A judgement call, not a measurement: reorder it freely.
+EASY_TO_HARD = ("S", "A", "D", "M", "K", "H", "J", "T", "P", "B", "Y", "N", "CH", "R", "G", "L", "V", "E", "I", "O", "U", "F")
+
 # Friendly display scripts for the fun akshar card across languages.
 SOUND_SCRIPT_HINTS: Dict[str, Dict[str, str]] = {
     "A": {
@@ -230,6 +234,13 @@ def sounds_match(target_sound: str, candidate_sound: str) -> bool:
         return False
     target, candidate = normalize_sound(target_sound), normalize_sound(candidate_sound)
     return ASPIRATED.get(target, target) == ASPIRATED.get(candidate, candidate)
+
+
+def how_hard(sound: str) -> int:
+    """Where a sound sits in EASY_TO_HARD. Aspirated sounds accept their plain partner, so they rank with it."""
+    key = normalize_sound(sound)
+    key = ASPIRATED.get(key, key)
+    return EASY_TO_HARD.index(key) if key in EASY_TO_HARD else len(EASY_TO_HARD)
 
 
 def get_script_hints(sound: str) -> Dict[str, str]:

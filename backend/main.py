@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .game import GameManager, Player, Room
+from .game import LEVEL_SECONDS, GameManager, Player, Room
 from .sarvam_client import LANGUAGE_LABELS, SarvamClient
 
 logger = logging.getLogger("antakshri")
@@ -115,6 +115,7 @@ class CreateRoomRequest(BaseModel):
     language_code: str = "hi-IN"
     avatar: Optional[str] = None
     mode: str = "group"
+    level: str = "medium"
 
 
 class JoinRoomRequest(BaseModel):
@@ -157,7 +158,9 @@ def health() -> Dict[str, Any]:
 async def create_room(body: CreateRoomRequest) -> Dict[str, Any]:
     if body.mode not in ("group", "solo"):
         raise HTTPException(status_code=422, detail="Mode must be group or solo")
-    return joined(*manager.create_room(body.host_name, body.language_code, body.avatar, body.mode))
+    if body.level not in LEVEL_SECONDS:
+        raise HTTPException(status_code=422, detail="Level must be easy, medium or hard")
+    return joined(*manager.create_room(body.host_name, body.language_code, body.avatar, body.mode, body.level))
 
 
 @app.get("/api/rooms/{room_code}")

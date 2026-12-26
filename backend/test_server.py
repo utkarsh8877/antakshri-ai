@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from backend import main, sarvam_client
 from backend.dedup import find_duplicate_song
 from backend.game import CLIP_SECONDS, MAX_HINTS, WIN_SCORE, GameManager
-from backend.phonetics import SOUND_SCRIPT_HINTS, get_first_sound, get_last_sound, sounds_match
+from backend.phonetics import SOUND_SCRIPT_HINTS, get_first_sound, get_last_sound, how_hard, sounds_match
 from backend.sarvam_client import SarvamClient
 from backend.songbank import SongBank, song_key, title_was_sung
 
@@ -136,6 +136,32 @@ class TestModes(unittest.TestCase):
 
         gm.bank.previews[song_key(song)]["sung"] = ""  # mostly music: the title is all we have
         self.assertIsNone(gm.bank.ending(song))
+
+    def test_levels_leave_easier_or_harder_sounds(self) -> None:
+        bank = SongBank()
+
+        def average(level: str) -> float:
+            left = []
+            for sound in "ABDEGHIJKLMNOPRSTUVY":
+                for _ in range(30):
+                    song = bank.pick(sound, ["hi-IN"], [], playable=True, level=level)
+                    self.assertTrue(sounds_match(sound, song.first_sound))
+                    self.assertEqual(song.language_code, "hi-IN")
+                    left.append(how_hard(get_last_sound(bank.ending(song) or song.title)[0]))
+            return sum(left) / len(left)
+
+        easy, medium, hard = average("easy"), average("medium"), average("hard")
+        self.assertLess(easy + 1, medium)
+        self.assertLess(medium + 1, hard)
+
+    def test_levels_change_the_solo_clock_only(self) -> None:
+        gm = GameManager(SarvamClient())
+        for level, seconds in (("easy", 90), ("medium", 60), ("hard", 40)):
+            room, _ = gm.create_room("Asha", mode="solo", level=level)
+            room.played_songs.append({})
+            room.start_turn()
+            self.assertAlmostEqual(room.turn_deadline - time.time(), seconds, delta=1)
+        self.assertEqual(gm.create_room("Asha", mode="group", level="hard")[0].level, "medium")
 
     def test_player_wins_bonus_when_ai_is_stuck(self) -> None:
         gm = mock_manager()
@@ -404,6 +430,10 @@ class TestApi(unittest.TestCase):
                     turns.append(msg)
         self.assertEqual([t["player_name"] for t in turns], ["A", "Bulbul"])
         self.assertTrue(turns[1]["accepted"])
+
+    def test_unknown_level_is_refused(self) -> None:
+        res = self.http.post("/api/rooms", json={"host_name": "A", "mode": "solo", "level": "brutal"})
+        self.assertEqual(res.status_code, 422)
 
     def test_nobody_can_join_a_solo_game(self) -> None:
         code, _ = self.create(mode="solo")

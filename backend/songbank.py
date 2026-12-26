@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
 from .dedup import normalize_title
-from .phonetics import extract_words, get_first_sound, get_last_sound, sounds_match
+from .phonetics import extract_words, get_first_sound, get_last_sound, how_hard, sounds_match
 
 SONGS_FILE = Path(__file__).resolve().parent / "songs.txt"
 PREVIEWS_FILE = Path(__file__).resolve().parent / "previews.json"  # made by tools/fetch_previews.py
@@ -147,11 +147,13 @@ class SongBank:
         played: Iterable[Dict[str, Any]],
         any_language: bool = True,
         playable: bool = False,
+        level: str = "medium",
     ) -> Optional[Song]:
         """Pick an unplayed song for the sound, preferring earlier languages.
 
         With playable=True, songs with an audio clip come first, and in each language those whose
-        last sung word is known.
+        last sung word is known. On easy the pick leaves a friendly sound for the next player,
+        and on hard a nasty one, as far as the songs for this sound allow.
         """
         used = {normalize_title(p.get("song_title")) for p in played}
         used |= {normalize_title(p.get("translit_text")) for p in played}
@@ -167,5 +169,15 @@ class SongBank:
             if playable:
                 matches = [s for s in matches if self.ending(s)] or matches
             if matches:
-                return random.choice(matches)
-        return random.choice(options) if options and any_language else None
+                return self._choose(matches, level)
+        return self._choose(options, level) if options and any_language else None
+
+    def _choose(self, songs: List[Song], level: str) -> Song:
+        if level != "medium":
+            songs = sorted(
+                songs,
+                key=lambda s: how_hard(get_last_sound(self.ending(s) or s.title)[0]),
+                reverse=level == "hard",
+            )
+            songs = songs[: (len(songs) + 1) // 2]  # half of them, so games don't repeat
+        return random.choice(songs)

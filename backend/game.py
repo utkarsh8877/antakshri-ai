@@ -24,6 +24,7 @@ AI_NAME = "Bulbul"
 AI_AVATAR = "🐦"
 
 TURN_SECONDS = 60
+LEVEL_SECONDS = {"easy": 90, "medium": TURN_SECONDS, "hard": 40}  # solo only
 MIN_RETRY_SECONDS = 10
 RECORDING_GRACE_SECONDS = 40  # a recording can last 30s, plus the upload
 CLIP_SECONDS = 15  # how much of its song the AI plays
@@ -78,6 +79,7 @@ class Player:
 class Room:
     code: str
     mode: str = "group"
+    level: str = "medium"  # how tough the AI is in solo
     players: List[Player] = field(default_factory=list)
     current_turn_index: int = 0
     target_sound: Optional[str] = None
@@ -127,7 +129,7 @@ class Room:
         player = self.current_player
         # The opening song is untimed so that friends have time to join.
         timed = bool(self.played_songs) and player and not player.is_ai and not self.winner_id
-        self.turn_deadline = time.time() + TURN_SECONDS if timed else None
+        self.turn_deadline = time.time() + LEVEL_SECONDS[self.level] if timed else None
 
     def advance_turn(self) -> None:
         if self.players:
@@ -142,6 +144,7 @@ class Room:
         return {
             "code": self.code,
             "mode": self.mode,
+            "level": self.level,
             "players": [p.to_dict() for p in self.players],
             "current_player_id": cp.id if cp else None,
             "current_player_name": cp.name if cp else None,
@@ -152,7 +155,7 @@ class Room:
             "total_songs": len(self.played_songs),
             "round_number": self.round_number,
             "seconds_left": round(remaining, 1) if remaining is not None else None,
-            "turn_seconds": TURN_SECONDS,
+            "turn_seconds": LEVEL_SECONDS[self.level],
             "singing": self.seconds_kept is not None,
             "hints_used": self.hints_used,
             "max_hints": MAX_HINTS,
@@ -169,13 +172,14 @@ class GameManager:
 
     # ---------- rooms ----------
     def create_room(
-        self, host_name: str, language_code: str = "hi-IN", avatar: Optional[str] = None, mode: str = "group"
+        self, host_name: str, language_code: str = "hi-IN", avatar: Optional[str] = None, mode: str = "group",
+        level: str = "medium",
     ) -> Tuple[Room, Player]:
         self._drop_stale_rooms()
         code = _gen_code()
         while code in self.rooms:
             code = _gen_code()
-        room = Room(code=code, mode=mode)
+        room = Room(code=code, mode=mode, level=level if mode == "solo" else "medium")
         host = room.add_player(host_name, language_code, avatar)
         if mode == "solo":
             room.add_player(AI_NAME, host.language_code, AI_AVATAR, is_ai=True)
@@ -409,7 +413,8 @@ class GameManager:
             human = room.humans[0]
             sung_in = room.played_songs[-1]["language_code"] if room.played_songs else human.language_code
             song = self.bank.pick(
-                room.target_sound, [sung_in, human.language_code, "hi-IN"], room.played_songs, playable=True
+                room.target_sound, [sung_in, human.language_code, "hi-IN"], room.played_songs, playable=True,
+                level=room.level,
             )
             if song:
                 return await self._accept(

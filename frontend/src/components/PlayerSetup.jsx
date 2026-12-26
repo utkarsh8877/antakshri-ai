@@ -3,10 +3,16 @@ import { AVATARS, LANGUAGES } from "../lib/languages.js";
 import Avatar, { PORTRAITS } from "./Avatar.jsx";
 import { MODES } from "./ChooseMode.jsx";
 
+const LEVELS = [
+  ["easy", "Easy", "Friendly letters, 90 seconds"],
+  ["medium", "Medium", "Any letter, 60 seconds"],
+  ["hard", "Hard", "Nasty letters, 40 seconds"],
+];
+
 const START = { solo: "Start singing", group: "Create room", join: "Join room" };
 
 export default function PlayerSetup({
-  mode, name, setName, avatar, setAvatar, language, setLanguage, joinCode, setJoinCode,
+  mode, name, setName, avatar, setAvatar, language, setLanguage, level, setLevel, joinCode, setJoinCode,
   busy, isMock, error, onStart, onBack,
 }) {
   return (
@@ -89,6 +95,20 @@ export default function PlayerSetup({
           </div>
           <p className="help">You can still sing in any language.</p>
         </fieldset>
+
+        {mode === "solo" && (
+          <fieldset className="field">
+            <legend>How tough is Bulbul?</legend>
+            <div className="languages levels">
+              {LEVELS.map(([id, label, note]) => (
+                <button key={id} type="button" aria-pressed={level === id} onClick={() => setLevel(id)}>
+                  {label}
+                  <small>{note}</small>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
 
         {error && <p className="entry-error" role="alert">{error}</p>}
 
