@@ -1,8 +1,14 @@
 import React from "react";
 import Avatar from "./Avatar.jsx";
 
+// Two sounds, N and M, in every script the game speaks.
+const LETTER_ROWS = [
+  ["न", "ਨ", "ন", "ந", "న", "ન", "ನ", "ന", "ନ", "N"],
+  ["म", "ਮ", "ম", "ம", "మ", "મ", "ಮ", "മ", "ମ", "M"],
+];
+
 export const MODES = {
-  solo: { title: "Play solo", text: "You against Bulbul, the AI. It answers with real songs.", avatars: ["🎤", "🐦"] },
+  solo: { title: "Play solo", text: "You against Bulbul, the AI. First to 60 points wins.", avatars: ["🎤", "🐦"] },
   group: { title: "Create a room", text: "Get a code and share it with up to 9 friends.", avatars: ["🥁", "🎧", "🪩"] },
   join: { title: "Join a room", text: "Enter the code a friend sent you.", avatars: ["🎹"] },
 };
@@ -10,6 +16,15 @@ export const MODES = {
 export default function ChooseMode({ error, onChoose, onBack }) {
   return (
     <div className="choose">
+      <div className="choose-letters" aria-hidden="true">
+        {LETTER_ROWS.map((row, r) =>
+          row.map((letter, i) => (
+            <span key={`${r}-${letter}`} style={{ animationDelay: `${i * 0.22 + r * 0.6}s` }}>
+              {letter}
+            </span>
+          ))
+        )}
+      </div>
       <header className="game-bar">
         <p className="wordmark">Antakshri AI</p>
         <div className="game-bar-actions">

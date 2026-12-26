@@ -18,6 +18,9 @@ from backend.sarvam_client import SarvamClient
 from backend.songbank import SongBank, song_key, title_was_sung
 
 
+REAL_CLIENT = httpx.AsyncClient  # the tests swap in a fake one
+
+
 def run(coro):
     return asyncio.run(coro)
 
@@ -30,7 +33,8 @@ def mock_manager() -> GameManager:
 
 class TestSounds(unittest.TestCase):
     def test_last_sounds(self) -> None:
-        cases = {"piya": "Y", "gaye": "Y", "achha": "CH", "rang": "G", "baby": "B", "hai": "H", "gale": "L"}
+        cases = {"piya": "Y", "gaye": "Y", "achha": "CH", "rang": "G", "baby": "B", "hai": "H", "gale": "L",
+                 "high": "H", "know": "N", "yellow": "L", "though": "TH"}
         for word, sound in cases.items():
             self.assertEqual(get_last_sound(word)[0], sound, word)
 
@@ -109,7 +113,7 @@ class TestModes(unittest.TestCase):
         gm.bank.previews = {song_key(song): {"url": "https://example.com/clip.m4a"}}
         room, me = gm.create_room("Asha", "pa-IN", mode="solo")
         heard = run(gm.process_turn(room, me, "rowdy baby"))
-        self.assertIn('last word was "baby"', heard["message"])
+        self.assertIn('ended on "baby"', heard["message"])
         reply = run(gm.play_ai_turn(room))
         self.assertEqual(reply["performance"]["title"], "Brown Munde")  # the only one with a clip
         self.assertEqual(reply["performance"]["clip"]["url"], "https://example.com/clip.m4a")
@@ -117,6 +121,21 @@ class TestModes(unittest.TestCase):
         self.assertIn("D", reply["announcement"]["text"])
         # The player's 60 seconds only start after the song.
         self.assertGreater(room.turn_deadline - time.time(), 60 + CLIP_SECONDS - 1)
+
+    def test_next_sound_is_the_last_word_sung_not_the_title(self) -> None:
+        gm = mock_manager()
+        room, me = gm.create_room("Asha", mode="solo")
+        heard = run(gm.process_turn(room, me, "tujhe dekha to ye jaana sanam"))
+        self.assertEqual((heard["song_title"], heard["next_sound"]), ("Tujhe Dekha To", "M"))
+
+        song = next(s for s in gm.bank.songs if s.title == "Malhari")
+        gm.bank.previews = {song_key(song): {"url": "x", "sung": "khel khel mein baaji maari re", "seconds": 11.5}}
+        reply = run(gm.play_ai_turn(room))
+        self.assertEqual((reply["song_title"], reply["last_word"], room.target_sound), ("Malhari", "re", "R"))
+        self.assertEqual(reply["performance"]["clip_seconds"], 11.5)
+
+        gm.bank.previews[song_key(song)]["sung"] = ""  # mostly music: the title is all we have
+        self.assertIsNone(gm.bank.ending(song))
 
     def test_player_wins_bonus_when_ai_is_stuck(self) -> None:
         gm = mock_manager()
@@ -128,6 +147,48 @@ class TestModes(unittest.TestCase):
         self.assertGreater(me.score, before)
         self.assertIsNone(room.target_sound)
         self.assertIs(room.current_player, me)
+
+    def test_passing_in_solo_gives_the_ai_the_sound(self) -> None:
+        for timed_out in (False, True):
+            gm = mock_manager()
+            room, me = gm.create_room("Asha", mode="solo")
+            run(gm.process_turn(room, me, "rowdy baby"))
+            run(gm.play_ai_turn(room))
+            sound, before = room.target_sound, room.players[1].score
+            result = gm.pass_turn(room, timed_out=timed_out)
+            self.assertIn(f"Bulbul takes {sound}", result["message"])
+            self.assertTrue(room.current_player.is_ai)
+            reply = run(gm.play_ai_turn(room))
+            self.assertTrue(sounds_match(sound, get_first_sound(reply["song_title"])[0]))
+            self.assertGreater(room.players[1].score, before)
+            self.assertIs(room.current_player, me)
+
+    def test_only_passing_loses_the_solo_game(self) -> None:
+        gm = mock_manager()
+        room, me = gm.create_room("Asha", mode="solo")
+        for _ in range(WIN_SCORE // 10):
+            gm.pass_turn(room)
+            run(gm.play_ai_turn(room))
+        self.assertEqual(room.winner_id, room.players[1].id)
+        self.assertEqual(me.score, 0)
+
+    def test_no_bonus_for_passing_on_a_sound_the_ai_cannot_sing(self) -> None:
+        gm = mock_manager()
+        room, me = gm.create_room("Asha", mode="solo")
+        run(gm.process_turn(room, me, "rowdy baby"))
+        run(gm.play_ai_turn(room))
+        gm.bank.songs, before = [], me.score
+        gm.pass_turn(room)
+        self.assertEqual(run(gm.play_ai_turn(room))["gate_failed"], "ai_stuck")
+        self.assertEqual(me.score, before)
+        self.assertIsNone(room.target_sound)
+        self.assertIs(room.current_player, me)
+
+    def test_player_is_not_called_on_the_ai_turn(self) -> None:
+        gm = mock_manager()
+        room, me = gm.create_room("Asha", mode="solo")
+        self.assertIsNone(run(gm.process_turn(room, me, "rowdy baby"))["announcement_text"])
+        self.assertTrue(run(gm.play_ai_turn(room))["announcement_text"])
 
     def test_hints_fit_the_sound_cost_points_and_run_out(self) -> None:
         gm = mock_manager()
@@ -192,10 +253,9 @@ class TestSarvamCalls(unittest.TestCase):
     """The live code path, with Sarvam's replies faked."""
 
     def client(self, handler) -> SarvamClient:
-        real = httpx.AsyncClient
         patcher = mock.patch.object(
             sarvam_client.httpx, "AsyncClient",
-            lambda **kw: real(transport=httpx.MockTransport(handler), **kw),
+            lambda **kw: REAL_CLIENT(transport=httpx.MockTransport(handler), **kw),
         )
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -210,6 +270,30 @@ class TestSarvamCalls(unittest.TestCase):
     def test_gibberish_is_rejected(self) -> None:
         sarvam = self.client(self.chat('{"verdict": "gibberish", "song_title": null, "reason": "Not a song"}'))
         self.assertFalse(run(sarvam.verify_real_song("blorp zindle quax"))["is_real_song"])
+
+    def judges(self, verdict, gibberish):
+        """105B gives a verdict and Prism a probability, each at its own address."""
+        def handler(request):
+            if request.url.path == "/v2/systemone":
+                body = json.loads(request.content)
+                self.assertEqual((body["model"], body["state"]), ("sarvam-prism", "kuch ajeeb si line"))
+                return httpx.Response(200, json={"answers": {"gibberish": {"type": "noul", "noul": gibberish}}})
+            if verdict is None:
+                return httpx.Response(500)
+            return self.chat(json.dumps({"verdict": verdict}))(request)
+        return run(self.client(handler).verify_real_song("kuch ajeeb si line"))
+
+    def test_prism_decides_what_is_gibberish(self) -> None:
+        saved = self.judges("gibberish", 0.3)
+        self.assertTrue(saved["is_real_song"] and saved["unverified"])
+        self.assertFalse(self.judges("gibberish", 0.95)["is_real_song"])
+        self.assertFalse(self.judges("unsure", 0.95)["is_real_song"])
+        self.assertTrue(self.judges("real", 0.95)["is_real_song"])
+
+    def test_prism_still_works_when_the_llm_is_down(self) -> None:
+        with self.assertLogs("antakshri.sarvam", "WARNING"):
+            self.assertFalse(self.judges(None, 0.95)["is_real_song"])
+            self.assertTrue(self.judges(None, 0.1)["is_real_song"])
 
     def test_empty_reply_is_marked_unverified_and_scores_less(self) -> None:
         sarvam = self.client(self.chat(None))

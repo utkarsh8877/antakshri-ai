@@ -109,6 +109,12 @@ class SongBank:
     def preview(self, song: Song) -> Optional[Dict[str, str]]:
         return self.previews.get(song_key(song))
 
+    def ending(self, song: Song) -> Optional[str]:
+        """The last words heard in the song's clip, if another song can follow them."""
+        sung = (self.preview(song) or {}).get("sung")
+        sound = get_last_sound(sung or "")[0]
+        return sung if sound and any(sounds_match(sound, s.first_sound) for s in self.songs) else None
+
     def find_title(self, title: Optional[str]) -> Optional[Song]:
         """Map a title from the LLM ('Rowdy Baby (Maari 2)') onto the list."""
         key = _loose(re.sub(r"\(.*?\)", "", title or ""))
@@ -144,7 +150,8 @@ class SongBank:
     ) -> Optional[Song]:
         """Pick an unplayed song for the sound, preferring earlier languages.
 
-        With playable=True, songs that have a real audio clip come first.
+        With playable=True, songs with an audio clip come first, and in each language those whose
+        last sung word is known.
         """
         used = {normalize_title(p.get("song_title")) for p in played}
         used |= {normalize_title(p.get("translit_text")) for p in played}
@@ -157,6 +164,8 @@ class SongBank:
             options = [s for s in options if self.preview(s)] or options
         for lang in languages:
             matches = [s for s in options if s.language_code == lang]
+            if playable:
+                matches = [s for s in matches if self.ending(s)] or matches
             if matches:
                 return random.choice(matches)
         return random.choice(options) if options and any_language else None

@@ -42,7 +42,7 @@ function playOne({ src, seconds, onStart }, isCurrent) {
       }, seconds * 1000);
       const endsAt = Date.now() + seconds * 1000;
       fade = setInterval(() => {
-        player.volume = Math.max(0, Math.min(1, (endsAt - Date.now()) / 1500));
+        player.volume = Math.max(0, Math.min(1, (endsAt - Date.now()) / 300));
       }, 100);
     };
     player.onended = done;

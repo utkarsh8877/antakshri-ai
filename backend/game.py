@@ -312,7 +312,9 @@ class GameManager:
         about: Optional[str] = None, unverified: bool = False, ai_song: Optional[Song] = None,
     ) -> Dict[str, Any]:
         first_sound, first_word = get_first_sound(line)
-        last_sound, last_word = get_last_sound(line)
+        # What was sung last counts, not the title. The AI's clip has its own last words.
+        sung = (self.bank.ending(ai_song) if ai_song else None) or line
+        last_sound, last_word = get_last_sound(sung)
         player.score += points
         room.played_songs.append({
             "id": _gen_id(),
@@ -349,22 +351,24 @@ class GameManager:
         if room.winner_id:
             message = f"{player.name} wins the game with {player.score} points!"
         elif ai_song:
-            message = f'{player.name} sang "{title}". It ends in "{last_word}", so you sing from {last_sound}!'
+            heard = "..." + sung if sung != line else sung
+            message = f'{player.name} sang "{title}" and ended on "{heard}". You sing from {last_sound}!'
         elif next_player and next_player.is_ai:
             named = f"That's {title}!" if title else f'I heard "{line}".'
-            message = f'{named} Your last word was "{last_word}", so I sing from {last_sound}.'
+            message = f'{named} You ended on "{last_word}", so I sing from {last_sound}.'
         elif unverified:
             message = f"Accepted for {points} points, but I don't know that song. Next sound: {last_sound}."
         else:
-            message = f'{title or player.name + " got it"}! Ends in "{last_word}", so the next sound is {last_sound}.'
+            message = f'{title or player.name + " got it"}! {player.name} ended on "{last_word}", so the next sound is {last_sound}.'
         return self._result(
             room, player, True, message,
             transcript=line, song_title=title, song_id=room.played_songs[-1]["id"],
             language_code=language, language_label=LANGUAGE_LABELS.get(language, language),
             first_word=first_word, first_sound=first_sound, last_word=last_word, next_sound=last_sound,
             points_earned=points, unverified=unverified, announcement=announcement, performance=performance,
-            announcement_text=(announcement or {}).get("text") or build_announcement_text(
-                last_sound, next_player.language_code if next_player else "hi-IN"),
+            # Only a person is told what to sing next; on the AI's turn there is nobody to call.
+            announcement_text=None if room.winner_id or not next_player or next_player.is_ai
+            else (announcement or {}).get("text") or build_announcement_text(last_sound, next_player.language_code),
         )
 
     async def _perform(
@@ -378,9 +382,10 @@ class GameManager:
             lines.append(self.sarvam.synthesize_announcement(next_sound, language))
         spoken = await asyncio.gather(*lines)
         clip = self.bank.preview(song)
+        clip_seconds = (clip or {}).get("seconds", CLIP_SECONDS)  # stops right after its last words
         room.start_turn()
         if room.turn_deadline:
-            room.turn_deadline += VOICE_SECONDS + (CLIP_SECONDS if clip else 0)
+            room.turn_deadline += VOICE_SECONDS + (clip_seconds if clip else 0)
         performance = {
             "title": song.title,
             "source": song.source,
@@ -388,7 +393,7 @@ class GameManager:
             "language_label": song.language,
             "intro": spoken[0],
             "clip": clip,
-            "clip_seconds": CLIP_SECONDS,
+            "clip_seconds": clip_seconds,
         }
         return performance, (spoken[1] if len(spoken) > 1 else None)
 
@@ -408,14 +413,18 @@ class GameManager:
                 return await self._accept(
                     room, ai, song.title, song.title, song.language_code, BASE_POINTS, about=song.about, ai_song=song
                 )
-            human.score += BEAT_AI_BONUS
-            if human.score >= WIN_SCORE:
-                room.winner_id = human.id
+            # Beating the AI only counts if the player didn't pass on the same sound.
+            beaten = not room.passes_in_a_row
+            if beaten:
+                human.score += BEAT_AI_BONUS
+                if human.score >= WIN_SCORE:
+                    room.winner_id = human.id
             stuck_on, room.target_sound = room.target_sound, None
+            room.passes_in_a_row = 0
             room.advance_turn()
+            outcome = f"You beat me! +{BEAT_AI_BONUS} points." if beaten else "Sing any song you like!"
             return self._result(
-                room, ai, False, f"I have no song left for {stuck_on}. You beat me! +{BEAT_AI_BONUS} points.",
-                gate_failed="ai_stuck",
+                room, ai, False, f"I have no song left for {stuck_on}. {outcome}", gate_failed="ai_stuck",
             )
         finally:
             room.busy = False
@@ -445,17 +454,17 @@ class GameManager:
         player = room.current_player
         player.streak = 0
         room.passes_in_a_row += 1
-        reset = bool(room.target_sound) and room.passes_in_a_row >= len(room.humans)
+        solo = room.mode == "solo"  # the AI takes the same sound, and the points for it
+        reset = not solo and bool(room.target_sound) and room.passes_in_a_row >= len(room.humans)
         if reset:
             room.target_sound = None
             room.passes_in_a_row = 0
-        if room.mode == "solo":
-            room.round_number += 1
-            room.start_turn()  # the AI has just sung, so the player goes again
-        else:
-            room.advance_turn()
+        room.advance_turn()
         what = "ran out of time" if timed_out else "passed the mic"
-        next_up = "Sing any song you like!" if reset else f"Over to {room.current_player.name}."
+        if solo:
+            next_up = f"{AI_NAME} takes {room.target_sound}!" if room.target_sound else f"{AI_NAME} starts."
+        else:
+            next_up = "Sing any song you like!" if reset else f"Over to {room.current_player.name}."
         return self._result(
             room, player, False, f"{player.name} {what}. {next_up}", gate_failed="timeout" if timed_out else "skipped"
         )

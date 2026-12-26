@@ -204,6 +204,10 @@ def _sound_from_word(word: str, from_end: bool) -> str:
     return normalize_sound(letters[0])
 
 
+# English endings whose last letters are silent: "high" ends on H and "know" on N.
+SILENT_ENDING = re.compile(r"(?<=[a-z])(igh|ough|ow)$")
+
+
 def get_first_sound(translit_text: str) -> Tuple[str, str]:
     """Return (sound_code, first_word) from transliterated text."""
     words = extract_words(translit_text)
@@ -217,7 +221,8 @@ def get_last_sound(translit_text: str) -> Tuple[str, str]:
     words = extract_words(translit_text)
     if not words:
         return "", ""
-    return _sound_from_word(words[-1], from_end=True), words[-1]
+    heard = SILENT_ENDING.sub("o", words[-1].lower())
+    return _sound_from_word(heard, from_end=True), words[-1]
 
 
 def sounds_match(target_sound: str, candidate_sound: str) -> bool:

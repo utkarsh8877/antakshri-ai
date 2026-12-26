@@ -10,20 +10,54 @@ export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, i
   const mediaRecorderRef = useRef(null);
   const chunksRef = useRef([]);
   const timerRef = useRef(null);
+  const buttonRef = useRef(null);
+  const goneRef = useRef(false);
+  const meterRef = useRef(null);
 
   useEffect(() => {
+    goneRef.current = false;
     return () => {
+      goneRef.current = true; // the turn moved on, so this recording is not sent
       clearInterval(timerRef.current);
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
         mediaRecorderRef.current.stop();
+        onStop?.();
       }
     };
   }, []);
+
+  /** The ring around the button grows with your voice, so you can see the mic hears you. */
+  function startMeter(stream) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 512;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    const samples = new Uint8Array(analyser.fftSize);
+    let frame;
+    const draw = () => {
+      analyser.getByteTimeDomainData(samples);
+      const loudest = samples.reduce((max, v) => Math.max(max, Math.abs(v - 128)), 0) / 128;
+      buttonRef.current?.style.setProperty("--level", `${Math.round(Math.min(1, loudest * 1.6) * 22)}px`);
+      frame = requestAnimationFrame(draw);
+    };
+    draw();
+    meterRef.current = () => {
+      cancelAnimationFrame(frame);
+      buttonRef.current?.style.setProperty("--level", "0px");
+      ctx.close();
+    };
+  }
 
   async function startRecording() {
     setMicError("");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (goneRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       const recorder = new MediaRecorder(stream);
       chunksRef.current = [];
       mediaRecorderRef.current = recorder;
@@ -33,12 +67,15 @@ export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, i
       };
 
       recorder.onstop = () => {
+        meterRef.current?.();
         stream.getTracks().forEach((t) => t.stop());
+        if (goneRef.current) return;
         const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
         if (blob.size > 0) onAudioReady(blob);
       };
 
       recorder.start();
+      startMeter(stream);
       onStart?.();
       setRecording(true);
       setElapsed(0);
@@ -71,11 +108,12 @@ export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, i
     else if (!disabled) startRecording();
   }
 
-  const label = isBusy ? "Listening..." : recording ? "Tap to finish" : disabled ? "Wait for your turn" : "Tap to sing";
+  const label = isBusy ? "Checking your song" : recording ? "Tap to finish" : disabled ? "Wait for your turn" : "Tap to sing";
   return (
     <div className="mic">
       <button
         type="button"
+        ref={buttonRef}
         onClick={toggle}
         disabled={(disabled && !recording) || isBusy}
         className={recording ? "live" : ""}

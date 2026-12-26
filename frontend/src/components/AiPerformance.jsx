@@ -2,7 +2,7 @@ import React from "react";
 import Avatar from "./Avatar.jsx";
 
 /** The AI's turn on stage: it announces its song, then the real clip plays. */
-export default function AiPerformance({ performance, playing, onSkip }) {
+export default function AiPerformance({ performance, playing, skipLabel, onSkip }) {
   const { title, source, year, language_label, clip, clip_seconds } = performance;
   return (
     <div className="act" aria-live="polite">
@@ -25,7 +25,7 @@ export default function AiPerformance({ performance, playing, onSkip }) {
         </div>
         <div className="act-actions">
           <button type="button" className="btn" onClick={onSkip}>
-            Skip to my turn
+            {skipLabel}
           </button>
           {clip && (
             <a href={clip.link} target="_blank" rel="noreferrer">
