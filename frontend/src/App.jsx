@@ -20,6 +20,7 @@ import {
   submitTextTurn,
 } from "./lib/api.js";
 import { playInOrder, stopAudio, unlockAudio, voice } from "./lib/audio.js";
+import { invitedCode, sendInvite } from "./lib/invite.js";
 import { clearSession, loadSession, saveSession } from "./lib/session.js";
 import { AVATARS } from "./lib/languages.js";
 import { useScreen } from "./lib/useScreen.js";
@@ -30,7 +31,7 @@ export default function App() {
   const [name, setName] = useState("");
   const [avatar, setAvatar] = useState(AVATARS[0]);
   const [language, setLanguage] = useState("hi-IN");
-  const [joinCode, setJoinCode] = useState("");
+  const [joinCode, setJoinCode] = useState(invitedCode);
   const [lobbyError, setLobbyError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -66,10 +67,17 @@ export default function App() {
       .catch(() => setHealth({ ok: false }));
   }, []);
 
-  // Return to the same room after a page refresh
+  // An invite opened in a tab that already has the game
+  useEffect(() => {
+    const onHashChange = () => invitedCode() && setJoinCode(invitedCode());
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  // Return to the same room after a page refresh, unless the link is for another room
   useEffect(() => {
     const saved = loadSession();
-    if (!saved) return;
+    if (!saved || (invitedCode() && invitedCode() !== saved.code)) return;
     setToken(saved.token);
     resumeRoom(saved.code)
       .then(enterRoom)
@@ -231,9 +239,8 @@ export default function App() {
     exitRoom();
   }
 
-  function copyRoomCode() {
-    if (!room?.code) return;
-    navigator.clipboard?.writeText(room.code).catch(() => {});
+  async function invite() {
+    if (!(await sendInvite(room.code))) return;
     setCopied(true);
     setTimeout(() => setCopied(false), 1600);
   }
@@ -271,8 +278,8 @@ export default function App() {
         {isMock && <span className="demo-note">Demo mode</span>}
         <div className="game-bar-actions">
           {room.mode === "group" && (
-            <button type="button" className="code-btn" onClick={copyRoomCode}>
-              {copied ? "Code copied" : <>Room <b>{room.code}</b></>}
+            <button type="button" className="code-btn" onClick={invite}>
+              {copied ? "Link copied" : <>Invite <b>{room.code}</b></>}
             </button>
           )}
           <button type="button" className="link-btn" onClick={handleLeave}>
@@ -287,7 +294,7 @@ export default function App() {
         {...{ room, me, performance, feedback, busy, singing, isMock, isMyTurn, aiIsThinking, canPass, copied }}
         {...{ typedLyric, setTypedLyric }}
         onSkipPerformance={skipPerformance}
-        onCopyCode={copyRoomCode}
+        onInvite={invite}
         onRecordStart={() => {
           stopAudio(); // so the mic never hears Bulbul
           setSinging(true);

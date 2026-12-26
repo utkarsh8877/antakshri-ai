@@ -9,16 +9,16 @@ import TurnTimer from "./TurnTimer.jsx";
 
 const BUZZED = ["sound_match", "duplicate", "real_song"];
 
-function Target({ room, me, onCopyCode, copied }) {
+function Target({ room, me, onInvite, copied }) {
   const sound = room.target_sound;
   if (!sound) {
     const alone = room.mode === "group" && room.players.length === 1;
     return alone ? (
       <div className="target">
-        <p>Share this code with friends</p>
-        <button type="button" className="big-code" onClick={onCopyCode}>
+        <p>Invite your friends to this room</p>
+        <button type="button" className="big-code" onClick={onInvite}>
           {room.code}
-          <small>{copied ? "Copied" : "Tap to copy"}</small>
+          <small>{copied ? "Link copied" : "Tap to send the link"}</small>
         </button>
       </div>
     ) : (
@@ -71,7 +71,7 @@ function Feedback({ feedback, byAi }) {
 export default function Stage({
   room, me, performance, feedback, busy, singing, isMock, isMyTurn, aiIsThinking, canPass, copied,
   typedLyric, setTypedLyric,
-  onSkipPerformance, onCopyCode, onRecordStart, onRecordStop, onAudio, onText, onPass, onRestart,
+  onSkipPerformance, onInvite, onRecordStart, onRecordStop, onAudio, onText, onPass, onRestart,
 }) {
   if (performance) {
     return (
@@ -103,7 +103,7 @@ export default function Stage({
         {!singing && !busy && !room.singing && <TurnTimer room={room} />}
       </div>
 
-      <Target {...{ room, me, onCopyCode, copied }} />
+      <Target {...{ room, me, onInvite, copied }} />
 
       <div className="stage-news">
         {said && room.target_sound && (

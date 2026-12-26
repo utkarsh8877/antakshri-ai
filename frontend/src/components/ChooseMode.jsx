@@ -9,7 +9,7 @@ const LETTER_ROWS = [
 
 export const MODES = {
   solo: { title: "Play solo", text: "You against Bulbul, the AI. First to 60 points wins.", avatars: ["🎤", "🐦"] },
-  group: { title: "Create a room", text: "Get a code and share it with up to 9 friends.", avatars: ["🥁", "🎧", "🪩"] },
+  group: { title: "Create a room", text: "Get a link and share it with up to 9 friends.", avatars: ["🥁", "🎧", "🪩"] },
   join: { title: "Join a room", text: "Enter the code a friend sent you.", avatars: ["🎹"] },
 };
 
