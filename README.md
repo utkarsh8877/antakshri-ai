@@ -1,73 +1,125 @@
-# Antakshri AI — Multilingual Sarvam Party Game 🎤🎶
+# Antakshri AI
 
-Play Antakshri across **any Indian language**! Friends join a live room, sing in Punjabi, Bengali, Hindi, Tamil, Telugu, Marathi, English (and more), and the game matches **sounds, not scripts**.
+Antakshari is the game Indian families play on long journeys: you sing a song, and whoever is next has to sing one that starts with the sound yours ended on. This version runs in the browser, listens to you sing, and lets everyone use a different language.
 
-## Two Modes, One Engine
-- **Group:** friends join with a room code and the AI hosts. It names each song, calls the next sound in the next player's language and gives hints.
-- **Solo:** the AI is your opponent. It recognises your song, takes your last sound, plays a real song that starts with it (an iTunes preview of up to 15 seconds) and gives you the last sound heard in the clip. It answers in the language you sang in whenever it can.
+**[Play it at antakshri-ai.onrender.com](https://antakshri-ai.onrender.com)**. There is nothing to sign up for.
 
-## How Every Turn Works
-1. **Hear (`saaras:v4`, `mode: "translit"`):** turns singing in any language into Latin letters and detects the language.
-2. **Match the sound (plain Python, no LLM):** the last sound of one song must start the next. "Rowdy Ba**b**y" → "**B**rown Munde".
-3. **No repeats (plain Python):** blocks the same title or the same line.
-4. **Find the song:** checks our own list (`backend/songs.txt`) first, then asks `sarvam-105b-conversations`. `sarvam-prism` runs beside it and gives the probability that the line is gibberish. Only near-certain gibberish is rejected. A song the AI doesn't know, or can't check, counts for 5 points, and the host only names a song that is on the list or whose title was sung.
-5. **Speak (`bulbul:v3`):** names the song and calls the next sound in the next player's language.
-6. **Explain (`mayura:v1`):** hints and "What did they just sing?" cards appear in each player's language.
+![Three phones in the same room. Riya sang Kabira, so the next song starts with R, shown in Devanagari, Gurmukhi and Tamil script.](docs/one-room-three-scripts.png)
 
-**Rules:** 10 points a song, +5 on a streak, −2 per hint, 60 seconds a turn (the clock pauses while you sing), first to 60 wins. In solo, if you pass or run out of time, Bulbul sings from your sound and takes the points. In a room, the sound resets once everyone passes. If the AI has no song left, you get 20 points.
+*One room, three phones. Riya sang "Kabira", so Simran needs a song that starts with R. Each player sees the letter in their own script.*
 
-**Add songs** in `backend/songs.txt`: one `title | film or artist | year` per line, under its language. Then run `python tools/fetch_previews.py` to find its audio clip, and `python tools/find_endings.py` to find the last word sung in it.
+Create a room and share the five-letter code with up to nine friends, or play solo against Bulbul, who answers with a clip of a real song.
 
-## Deploy Live (One-Click, 3 Minutes)
+## What happens when you sing
 
-This repo ships as a **single Docker container** (React/Vite built + served by FastAPI with WebSockets on one HTTPS URL — zero CORS headaches).
+Say Riya sings "Kabira" and Simran, who chose Punjabi, is next.
 
-### Option A: Render (Free Tier, Recommended)
-1. Push this folder to a GitHub repo.
-2. Go to [render.com](https://render.com) → **New → Blueprint** (or **New → Web Service → Docker**) and select your repo.
-3. Set the environment variable:
-   - `SARVAM_API_KEY` = your real Sarvam key
-   - `MOCK_MODE` = `false` (already set in `render.yaml`)
-4. Deploy! Render gives you a live `https://...onrender.com` URL with WebSockets (`wss://`) working out of the box.
+1. **Saaras v4** turns the singing into Latin letters, whatever the language: `Kabira Kabira`.
+2. **Python** takes the first and last sounds. It starts with K and ends with R. If the room had been waiting for a different sound, the turn would stop here.
+3. **Python** checks that nobody has already sung it.
+4. The line is looked up in a list of 327 songs. "Kabira" is there, so no model is asked. If it weren't, **Sarvam 105B** would look for the song while **Sarvam Prism** scored how likely the line is to be gibberish.
+5. **Bulbul v3** says "Kabira! Hun R ton gaao!" to the room, in Punjabi because Simran is next.
+6. **Mayura v1** translates hints and the "What did they just sing?" card for each player.
 
-### Option B: Railway
-1. Push to GitHub → [railway.app](https://railway.app) → **New Project → Deploy from GitHub**.
-2. Railway auto-detects `Dockerfile` and `railway.json`.
-3. Add `SARVAM_API_KEY` and `MOCK_MODE=false` under **Variables**.
-4. Generate a public domain under **Settings → Networking**.
+### The referee isn't an AI
 
----
+Steps 2 and 3 are ordinary code, in [`phonetics.py`](backend/phonetics.py) and [`dedup.py`](backend/dedup.py). The same line always gets the same ruling, and you can read why.
 
-## Run Locally
+Most of the work there is in spelling. "Baby" ends in B, because the Y is only a vowel. "Piya" ends in Y, because there it isn't. KH and K count as the same sound, since people rarely agree on which one they heard. The *zh* in "Tamizh" counts as L.
 
-### 1. Add your Sarvam API Key (optional for demo mode)
+### Letting it say "not sure"
+
+The first song check could only answer real or fake. I ran it on 33 studio clips in 11 languages and it called 10 of them fake, Kabira included.
+
+Now it can also say it doesn't know. Those songs are accepted for 5 points instead of 10, and only a line that is almost certainly gibberish gets rejected. On the same 33 clips, wrong rejections went from 10 to 0. (Prism was added after that test.)
+
+## Rules
+
+| | |
+|---|---|
+| A song | 10 points |
+| A song the game can't confirm | 5 points |
+| Each song after your first in a row | 5 extra |
+| A hint | costs 2, up to 3 a turn |
+| Time | 60 seconds, paused while you sing |
+| Leaving Bulbul with no song | 20 points |
+| Winning | first to 60 |
+
+If you pass in solo, Bulbul takes your sound and the points. In a room, the sound resets once everyone has passed.
+
+## Run it on your machine
+
+You need Python 3.9 or newer and Node 20. You don't need a Sarvam key to look around: without one the game starts in demo mode, where the mic is off and you type lines instead.
+
 ```bash
-cp .env.example .env
-```
-By default `MOCK_MODE=true` so you can test rooms, sounds, confetti, and the Punjabi → Bengali demo buttons without spending credits. To go live with your real mic + Saaras + Bulbul + Sarvam-105B:
-```env
-SARVAM_API_KEY=your_real_key_here
-MOCK_MODE=false
+git clone https://github.com/utkarsh8877/antakshri-ai.git
+cd antakshri-ai
+
+python3 -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r backend/requirements.txt
+
+cd frontend && npm install && npm run build && cd ..
+uvicorn backend.main:app --port 8000
 ```
 
-### 2. Run the Backend
+Open http://localhost:8000. To try a room on your own, join from a second tab with the room code.
+
+**To sing for real**, copy `.env.example` to `.env`, add your key from [Sarvam](https://www.sarvam.ai), set `MOCK_MODE=false` and restart.
+
+**To work on the frontend**, keep the server running and start `npm run dev` inside `frontend/`. It serves http://localhost:5173 and reloads as you edit.
+
+**To run the tests:**
+
 ```bash
-cd backend
-pip install -r requirements.txt
-cd ..
-uvicorn backend.main:app --reload --port 8000
+python -m unittest backend.test_engine backend.test_server
 ```
 
-### 3. Run the Frontend
-```bash
-cd frontend
-npm install
-npm run dev
-```
-Open `http://localhost:5173`. Open a second tab to join the same room code as a friend!
+## Put it online
 
-### 4. Run Unit Tests
-```bash
-pip install httpx
-python3 -m unittest backend.test_engine backend.test_server -v
+The whole game is one Docker container. On [Render](https://render.com), choose New, then Blueprint, pick your fork and paste in `SARVAM_API_KEY`; [`render.yaml`](render.yaml) sets the rest. On [Railway](https://railway.app), deploy the repo and set `SARVAM_API_KEY` and `MOCK_MODE=false` yourself.
+
+Run a single instance. Rooms are kept in memory, so two copies of the server wouldn't see each other's players.
+
+## Add songs
+
+Songs live in [`backend/songs.txt`](backend/songs.txt), one per line under their language:
+
 ```
+Kabira | Yeh Jawaani Hai Deewani | 2013
+```
+
+Then find a clip for each new song, and the last words sung in it:
+
+```bash
+python tools/fetch_previews.py
+pip install av numpy
+python tools/find_endings.py     # uses your Sarvam key
+```
+
+Only titles are stored, never lyrics. Clips are iTunes previews.
+
+Hindi has 93 songs and Odia has 12, so the smaller lists are where help counts most. Some have gaps: Malayalam has nothing starting with R or Y, Marathi has no B, Gujarati has no L, Odia has no P, and Bengali has no CH or V.
+
+## Known problems
+
+- In that 33-clip test, Saaras heard no words at all in 5 clips: three Bengali, one Hindi and one Telugu.
+- The test used studio recordings. Singing into a phone in a noisy room is harder, and I haven't measured it.
+- Restarting the server ends every game in progress.
+- The live site is on Render's free plan, so the first visit after a quiet spell can take a while to load.
+
+## Where things are
+
+```
+backend/
+  game.py            rooms, turns, points and the clock
+  phonetics.py       first and last sounds, letters in each script
+  dedup.py           has this been sung already?
+  songbank.py        finds songs, picks Bulbul's answers, writes hints
+  sarvam_client.py   every call to Sarvam
+  main.py            HTTP and WebSocket endpoints
+frontend/src/        React app
+tools/               scripts that find song clips and their last words
+```
+
+Built for the Sarvam Year-End Hackathon.
