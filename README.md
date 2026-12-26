@@ -14,7 +14,7 @@ Play Antakshri across **any Indian language**! Friends join a live room, sing in
 5. **Speak (`bulbul:v3`):** names the song and calls the next sound in the next player's language.
 6. **Explain (`mayura:v1`):** hints and "What did they just sing?" cards appear in each player's language.
 
-**Rules:** 10 points a song, +5 on a streak, −2 per hint, 60 seconds a turn, first to 60 wins. In solo, if you pass or run out of time, Bulbul sings from your sound and takes the points. In a room, the sound resets once everyone passes. If the AI has no song left, you get 20 points.
+**Rules:** 10 points a song, +5 on a streak, −2 per hint, 60 seconds a turn (the clock pauses while you sing), first to 60 wins. In solo, if you pass or run out of time, Bulbul sings from your sound and takes the points. In a room, the sound resets once everyone passes. If the AI has no song left, you get 20 points.
 
 **Add songs** in `backend/songs.txt`: one `title | film or artist | year` per line, under its language. Then run `python tools/fetch_previews.py` to find its audio clip, and `python tools/find_endings.py` to find the last word sung in it.
 

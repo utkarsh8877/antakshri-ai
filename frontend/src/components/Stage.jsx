@@ -99,7 +99,8 @@ export default function Stage({
     <main className={`stage ${isMyTurn ? "stage--mine" : "stage--away"}`}>
       <div className="stage-top">
         <h2>{turn}</h2>
-        <TurnTimer room={room} />
+        {/* The clock is paused while someone sings, and while their song is checked. */}
+        {!singing && !busy && !room.singing && <TurnTimer room={room} />}
       </div>
 
       <Target {...{ room, me, onCopyCode, copied }} />

@@ -202,7 +202,10 @@ export default function App() {
     setBusy(true);
     try {
       const res = await action();
-      if (["audio", "turn", "busy", "finished"].includes(res.gate_failed)) setFeedback(res);
+      if (["audio", "turn", "busy", "finished"].includes(res.gate_failed)) {
+        setFeedback(res);
+        if (res.room) setRoom(res.room); // the clock has started again
+      }
       return res;
     } catch (err) {
       setFeedback({ accepted: false, message: err.message });

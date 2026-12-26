@@ -24,6 +24,7 @@ AI_NAME = "Bulbul"
 AI_AVATAR = "🐦"
 
 TURN_SECONDS = 60
+MIN_RETRY_SECONDS = 10
 RECORDING_GRACE_SECONDS = 40  # a recording can last 30s, plus the upload
 CLIP_SECONDS = 15  # how much of its song the AI plays
 VOICE_SECONDS = 8  # room for Bulbul to speak before and after the clip
@@ -86,7 +87,7 @@ class Room:
     turn_deadline: Optional[float] = None
     hints_used: int = 0
     hint_song: Optional[Song] = None
-    recording_started: bool = False
+    seconds_kept: Optional[float] = None  # what was left on the clock when the player began singing
     passes_in_a_row: int = 0
     winner_id: Optional[str] = None
     busy: bool = False  # a turn is being checked: no other turn, pass or timeout may run
@@ -122,7 +123,7 @@ class Room:
         """Reset everything that belongs to a single turn."""
         self.hints_used = 0
         self.hint_song = None
-        self.recording_started = False
+        self.seconds_kept = None
         player = self.current_player
         # The opening song is untimed so that friends have time to join.
         timed = bool(self.played_songs) and player and not player.is_ai and not self.winner_id
@@ -152,6 +153,7 @@ class Room:
             "round_number": self.round_number,
             "seconds_left": round(remaining, 1) if remaining is not None else None,
             "turn_seconds": TURN_SECONDS,
+            "singing": self.seconds_kept is not None,
             "hints_used": self.hints_used,
             "max_hints": MAX_HINTS,
             "win_score": WIN_SCORE,
@@ -445,10 +447,16 @@ class GameManager:
         return {"ok": True, "level": level, "text": text, "cost": HINT_COST, "round": room.round_number}
 
     def recording(self, room: Room, player: Player) -> None:
-        """Give a singer who has started enough time to finish, once per turn."""
-        if room.current_player is player and room.turn_deadline and not room.recording_started:
-            room.recording_started = True
-            room.turn_deadline = max(room.turn_deadline, time.time() + RECORDING_GRACE_SECONDS)
+        """Pause the clock while the player sings. The recording itself has a time limit."""
+        if room.current_player is player and room.turn_deadline and room.seconds_kept is None:
+            room.seconds_kept = max(0.0, room.turn_deadline - time.time())
+            room.turn_deadline = time.time() + RECORDING_GRACE_SECONDS
+
+    def recording_over(self, room: Room) -> None:
+        """Carry on from where the clock was paused, with time for another try."""
+        if room.seconds_kept is not None:
+            room.turn_deadline = time.time() + max(room.seconds_kept, MIN_RETRY_SECONDS)
+            room.seconds_kept = None
 
     def pass_turn(self, room: Room, timed_out: bool = False) -> Dict[str, Any]:
         player = room.current_player
