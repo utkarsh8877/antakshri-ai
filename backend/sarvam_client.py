@@ -163,6 +163,20 @@ class SarvamClient:
     async def verify_real_song(self, translit_text: str, language_code: str = "unknown") -> Dict[str, Any]:
         """Check whether the lyric looks like a real song (NOT letter matching!)."""
         cleaned = (translit_text or "").strip()
+        # Songs on our list need no LLM call: instant and always right. This runs before the
+        # spam rules because many real titles are one word (Kesariya) or repeat (Chaiyya Chaiyya).
+        known = self.bank.identify(cleaned)
+        if known:
+            return {
+                "is_real_song": True,
+                "song_title": known.title,
+                "language": known.language_code,
+                "about": known.about,
+                "confidence": 0.95,
+                "reason": f'Matched "{known.title}" on the song list.',
+                "source": "song_list",
+            }
+
         words = re.findall(r"[A-Za-z]+", cleaned)
         if len(words) < 2:
             return {
@@ -184,19 +198,6 @@ class SarvamClient:
                 "confidence": 0.95,
                 "reason": f'Nice try! Repeating "{words[0]}" is not a song lyric.',
                 "source": "rule",
-            }
-
-        # Songs on our list need no LLM call: instant and always right.
-        known = self.bank.identify(cleaned)
-        if known:
-            return {
-                "is_real_song": True,
-                "song_title": known.title,
-                "language": known.language_code,
-                "about": known.about,
-                "confidence": 0.95,
-                "reason": f'Matched "{known.title}" on the song list.',
-                "source": "song_list",
             }
 
         if self.mock_mode:

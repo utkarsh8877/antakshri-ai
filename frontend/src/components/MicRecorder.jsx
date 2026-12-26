@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 
-export default function MicRecorder({ disabled, onStart, onAudioReady, isBusy }) {
+export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, isBusy }) {
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [micError, setMicError] = useState("");
@@ -56,6 +56,7 @@ export default function MicRecorder({ disabled, onStart, onAudioReady, isBusy })
   function stopRecording() {
     clearInterval(timerRef.current);
     setRecording(false);
+    onStop?.();
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
       mediaRecorderRef.current.stop();
     }

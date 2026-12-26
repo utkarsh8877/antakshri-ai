@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from backend import main, sarvam_client
 from backend.dedup import find_duplicate_song
 from backend.game import CLIP_SECONDS, MAX_HINTS, WIN_SCORE, GameManager
-from backend.phonetics import get_first_sound, get_last_sound, sounds_match
+from backend.phonetics import SOUND_SCRIPT_HINTS, get_first_sound, get_last_sound, sounds_match
 from backend.sarvam_client import SarvamClient
 from backend.songbank import SongBank, song_key
 
@@ -39,6 +39,10 @@ class TestSounds(unittest.TestCase):
         self.assertTrue(sounds_match("T", "TH"))
         self.assertFalse(sounds_match("CH", "K"))
 
+    def test_every_sound_has_a_letter_in_every_language(self) -> None:
+        for sound, letters in SOUND_SCRIPT_HINTS.items():
+            self.assertEqual(set(letters), set(sarvam_client.ANNOUNCE_TEMPLATES), sound)
+
 
 class TestSongBank(unittest.TestCase):
     def setUp(self) -> None:
@@ -63,6 +67,20 @@ class TestSongBank(unittest.TestCase):
         self.assertEqual(self.bank.identify("rowdy baby hey").title, "Rowdy Baby")
         self.assertIsNone(self.bank.identify("blorp zindle quax"))
         self.assertIsNone(self.bank.identify("main bahut happy hoon"))
+
+    def test_every_listed_title_is_accepted(self) -> None:
+        gm = mock_manager()
+        for song in gm.bank.songs:
+            room, player = gm.create_room("Asha", song.language_code)
+            result = run(gm.process_turn(room, player, song.title, song.language_code))
+            self.assertTrue(result["accepted"], f"{song.title}: {result['message']}")
+            self.assertEqual(result["song_title"], song.title)
+
+    def test_spam_is_still_rejected(self) -> None:
+        for line in ("na na na na", "la la la", "blorp", "hello hello hello hello"):
+            gm = mock_manager()
+            room, player = gm.create_room("Asha")
+            self.assertEqual(run(gm.process_turn(room, player, line))["gate_failed"], "real_song", line)
 
     def test_similar_but_different_songs_are_not_repeats(self) -> None:
         played = [{"translit_text": "dil to pagal hai", "song_title": "Dil To Pagal Hai"}]
