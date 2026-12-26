@@ -17,10 +17,10 @@ export default function TurnTimer({ room }) {
   const share = Math.min(100, (left / room.turn_seconds) * 100);
   return (
     <div className={`timer ${left <= 10 ? "timer--low" : ""}`} role="timer" aria-label="Time left">
-      <div className="timer-track">
+      <div className="timer-track" aria-hidden="true">
         <div className="timer-fill" style={{ width: `${share}%` }} />
       </div>
-      <span>{Math.ceil(left)}s</span>
+      <span>{Math.ceil(left)}</span>
     </div>
   );
 }

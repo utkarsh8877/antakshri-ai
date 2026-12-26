@@ -1,4 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
+import { PlayerIcon, StopIcon } from "./Icons.jsx";
+
+const MAX_SECONDS = 28;
 
 export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, isBusy }) {
   const [recording, setRecording] = useState(false);
@@ -41,15 +44,15 @@ export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, i
       setElapsed(0);
       timerRef.current = setInterval(() => {
         setElapsed((prev) => {
-          if (prev >= 27) {
+          if (prev >= MAX_SECONDS - 1) {
             stopRecording();
-            return 28;
+            return MAX_SECONDS;
           }
           return prev + 1;
         });
       }, 1000);
     } catch {
-      setMicError("Mic blocked! Allow microphone access or use the quick lyrics box below.");
+      setMicError("The mic is blocked. Allow it in your browser, or type a line below.");
     }
   }
 
@@ -63,33 +66,27 @@ export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, i
   }
 
   function toggle() {
-    if (disabled || isBusy) return;
-    if (recording) stopRecording();
-    else startRecording();
+    if (isBusy) return;
+    if (recording) stopRecording(); // even if the turn has just ended
+    else if (!disabled) startRecording();
   }
 
+  const label = isBusy ? "Listening..." : recording ? "Tap to finish" : disabled ? "Wait for your turn" : "Tap to sing";
   return (
-    <div className="mic-wrap">
+    <div className="mic">
       <button
         type="button"
         onClick={toggle}
-        disabled={disabled || isBusy}
-        className={`mic-btn ${recording ? "mic-btn--live" : ""} ${
-          disabled ? "mic-btn--disabled" : ""
-        }`}
+        disabled={(disabled && !recording) || isBusy}
+        className={recording ? "live" : ""}
+        style={{ "--sung": `${(elapsed / MAX_SECONDS) * 100}%` }}
+        aria-label={label}
       >
-        <span className="mic-icon">{isBusy ? "🎧" : recording ? "⏹" : "🎤"}</span>
-        <span className="mic-label">
-          {isBusy
-            ? "Saaras is listening..."
-            : recording
-            ? `Stop & Check (${elapsed}s)`
-            : disabled
-            ? "Waiting for your turn..."
-            : "Tap to Sing!"}
-        </span>
+        {recording ? <StopIcon /> : <PlayerIcon avatar="🎤" />}
       </button>
-      {micError && <p className="mic-error">{micError}</p>}
+      <strong>{label}</strong>
+      {recording && <small>{MAX_SECONDS - elapsed}s left</small>}
+      {micError && <p role="alert">{micError}</p>}
     </div>
   );
 }
