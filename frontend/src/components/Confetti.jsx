@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 
-const COLORS = ["#FFB703", "#FF3D81", "#00E5C4", "#FFE66D", "#8ECAE6", "#A855F7"];
+const COLORS = ["#ffc21a", "#ffffff", "#ff7fac", "#1f0a18", "#2aa7b8"];
 
 export default function Confetti({ burstKey }) {
   const pieces = useMemo(
@@ -29,7 +29,7 @@ export default function Confetti({ burstKey }) {
             left: p.left,
             background: p.color,
             width: p.size,
-            height: p.size,
+            height: `calc(${p.size} / 2)`,
             animationDelay: p.delay,
             animationDuration: p.duration,
             transform: `rotate(${p.rotate})`,

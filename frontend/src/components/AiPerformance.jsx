@@ -1,30 +1,31 @@
 import React from "react";
+import { PlayerIcon } from "./Icons.jsx";
 
 /** The AI's turn on stage: it announces its song, then the real clip plays. */
 export default function AiPerformance({ performance, playing, onSkip }) {
   const { title, source, year, language_label, clip, clip_seconds } = performance;
   return (
-    <div className="ai-stage" aria-live="polite">
+    <div className="act" aria-live="polite">
       {clip ? (
-        <img className="ai-art" src={clip.artwork} alt="" width="150" height="150" />
+        <img src={clip.artwork} alt="" width="300" height="300" />
       ) : (
-        <div className="ai-art ai-art--empty">🐦</div>
+        <div className="act-noart">
+          <PlayerIcon avatar="🐦" />
+        </div>
       )}
-      <div className="ai-info">
-        <span className="ai-status">{playing ? "🎶 Bulbul is singing" : "🐦 Bulbul's turn"}</span>
-        <strong>{title}</strong>
-        <span>
-          {language_label} · {source}
+      <div className="act-info">
+        <p>{playing ? "Bulbul is singing" : "Bulbul's turn"}</p>
+        <h2>{title}</h2>
+        <p>
+          {language_label}, {source}
           {year ? ` (${year})` : ""}
-        </span>
-        {playing && (
-          <div className="ai-progress">
-            <div style={{ animationDuration: `${clip_seconds}s` }} />
-          </div>
-        )}
-        <div className="ai-actions">
-          <button type="button" className="btn btn--ghost" onClick={onSkip}>
-            Skip to my turn ⏭
+        </p>
+        <div className="act-progress">
+          {playing && <div style={{ animationDuration: `${clip_seconds}s` }} />}
+        </div>
+        <div className="act-actions">
+          <button type="button" className="btn" onClick={onSkip}>
+            Skip to my turn
           </button>
           {clip && (
             <a href={clip.link} target="_blank" rel="noreferrer">

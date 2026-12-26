@@ -28,18 +28,19 @@ export default function HintPanel({ room, disabled }) {
 
   const left = room.max_hints - room.hints_used;
   return (
-    <div className="hints">
-      <button type="button" className="btn btn--ghost" onClick={ask} disabled={disabled || loading || left <= 0}>
-        💡 {loading ? "Thinking..." : left > 0 ? `Get a hint (${left} left, −2 points)` : "No hints left"}
+    <>
+      <button type="button" className="side-btn side-btn--hint" onClick={ask} disabled={disabled || loading || left <= 0}>
+        {loading ? "Thinking" : left > 0 ? "Get a hint" : "No hints left"}
+        {left > 0 && <small>{left} left, 2 points each</small>}
       </button>
-      {hints.length > 0 && (
-        <ol className="hint-list">
+      {(hints.length > 0 || error) && (
+        <ol className="hint-list" aria-live="polite">
           {hints.map((h) => (
             <li key={h.level}>{h.text}</li>
           ))}
+          {error && <li>{error}</li>}
         </ol>
       )}
-      {error && <p className="mic-error">{error}</p>}
-    </div>
+    </>
   );
 }
