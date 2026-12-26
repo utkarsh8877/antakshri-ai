@@ -8,7 +8,7 @@ Antakshari is the game Indian families play on long journeys: you sing a song, a
 
 *One room, three phones. Riya sang "Kabira", so Simran needs a song that starts with R. Each player sees the letter in their own script.*
 
-Create a room and share the five-letter code with up to nine friends, or play solo against Bulbul, who answers with a clip of a real song.
+Create a room and send the invite link to up to nine friends, or play solo against Bulbul, who answers with a clip of a real song.
 
 ## What happens when you sing
 
@@ -63,7 +63,7 @@ cd frontend && npm install && npm run build && cd ..
 uvicorn backend.main:app --port 8000
 ```
 
-Open http://localhost:8000. To try a room on your own, join from a second tab with the room code.
+Open http://localhost:8000. To try a room on your own, open its invite link in a second tab.
 
 **To sing for real**, copy `.env.example` to `.env`, add your key from [Sarvam](https://www.sarvam.ai), set `MOCK_MODE=false` and restart.
 

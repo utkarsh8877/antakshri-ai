@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 const SCREENS = ["play", "solo", "group", "join"];
 
 function fromUrl() {
-  const screen = window.location.hash.slice(1);
+  const [screen] = window.location.hash.slice(1).split("/"); // an invite is join/CODE
   return SCREENS.includes(screen) ? screen : "home";
 }
 
