@@ -41,9 +41,11 @@ Now it can also say it doesn't know. Those songs are accepted for 5 points inste
 | A song the game can't confirm | 5 points |
 | Each song after your first in a row | 5 extra |
 | A hint | costs 2, up to 3 a turn |
-| Time | 60 seconds, paused while you sing |
+| Time | 60 seconds, paused while you sing (90 on easy, 40 on hard) |
 | Leaving Bulbul with no song | 20 points |
 | Winning | first to 60 |
+
+Solo has three levels. On easy, Bulbul picks songs that leave you a friendly letter, and on hard a nasty one. Languages with few songs give it little choice, so there the clock makes most of the difference.
 
 If you pass in solo, Bulbul takes your sound and the points. In a room, the sound resets once everyone has passed.
 

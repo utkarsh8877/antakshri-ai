@@ -13,7 +13,7 @@ export default function Scoreboard({ room, me, performing }) {
             <div className="score-who">
               <strong>{p.name}</strong>
               <small>
-                {active ? "On the mic" : p.id === me?.id ? "You" : p.language_label}
+                {active ? "On the mic" : p.id === me?.id ? "You" : p.is_ai ? `${p.language_label}, ${room.level}` : p.language_label}
                 {p.streak >= 2 && `, ${p.streak} in a row`}
               </small>
             </div>

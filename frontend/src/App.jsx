@@ -31,6 +31,7 @@ export default function App() {
   const [name, setName] = useState("");
   const [avatar, setAvatar] = useState(AVATARS[0]);
   const [language, setLanguage] = useState("hi-IN");
+  const [level, setLevel] = useState("medium");
   const [joinCode, setJoinCode] = useState(invitedCode);
   const [lobbyError, setLobbyError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -188,7 +189,7 @@ export default function App() {
   }
 
   const handleCreate = (mode) =>
-    enter(() => createRoom({ host_name: name.trim(), language_code: language, avatar, mode }));
+    enter(() => createRoom({ host_name: name.trim(), language_code: language, avatar, mode, level }));
 
   function handleJoin() {
     if (!joinCode.trim()) {
@@ -260,7 +261,7 @@ export default function App() {
     return (
       <PlayerSetup
         mode={screen}
-        {...{ name, setName, avatar, setAvatar, language, setLanguage, joinCode, setJoinCode }}
+        {...{ name, setName, avatar, setAvatar, language, setLanguage, level, setLevel, joinCode, setJoinCode }}
         {...{ busy, isMock }}
         error={lobbyError}
         onStart={() => (screen === "join" ? handleJoin() : handleCreate(screen))}
