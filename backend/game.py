@@ -354,7 +354,7 @@ class GameManager:
             named = f"That's {title}!" if title else f'I heard "{line}".'
             message = f'{named} Your last word was "{last_word}", so I sing from {last_sound}.'
         elif unverified:
-            message = f'Accepted, but we couldn\'t check the song. Next sound: {last_sound}.'
+            message = f"Accepted for {points} points, but I don't know that song. Next sound: {last_sound}."
         else:
             message = f'{title or player.name + " got it"}! Ends in "{last_word}", so the next sound is {last_sound}.'
         return self._result(

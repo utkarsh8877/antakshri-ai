@@ -95,6 +95,8 @@ Yeh Dosti | Sholay | 1975
 Yeh Dil Deewana | Pardes | 1997
 Zinda | Bhaag Milkha Bhaag | 2013
 [pa-IN]
+Raat Di Gedi | Diljit Dosanjh | 2017
+Guitar Sikhda | Jassie Gill | 2017
 Amplifier | Imran Khan | 2009
 Bolo Ta Ra Ra | Daler Mehndi | 1995
 Born To Shine | Diljit Dosanjh | 2020
@@ -122,6 +124,10 @@ Suit Suit | Guru Randhawa | 2017
 Tunak Tunak Tun | Daler Mehndi | 1998
 We Rollin | Shubh | 2021
 [bn-IN]
+Ranjana Ami Ar Asbona | Anjan Dutt | 2011
+Shono Go Dokhino Hawa | Sachin Dev Burman |
+Hrid Majhare Rakhbo | Bengali folk |
+Jete Jete Ekla Pothe | Tagore song |
 Amake Amar Moto Thakte Dao | Autograph | 2010
 Ami Chini Go Chini | Rabindranath Tagore |
 Bela Bose | Anjan Dutt | 1994
@@ -140,6 +146,9 @@ Purano Sei Diner Kotha | Rabindranath Tagore |
 Tomake Chai | Kabir Suman | 1992
 Tumi Jake Bhalobasho | Praktan | 2016
 [ta-IN]
+Lesa Lesa | Lesa Lesa | 2003
+Loosu Penne | Vallavan | 2006
+Google Google | Thuppakki | 2012
 Aalaporan Tamizhan | Mersal | 2017
 Arabic Kuthu | Beast | 2022
 Badass | Leo | 2023
@@ -168,6 +177,8 @@ Vaathi Coming | Master | 2021
 Vennilave Vennilave | Minsara Kanavu | 1997
 Why This Kolaveri Di | 3 | 2011
 [te-IN]
+Laila O Laila | Naayak | 2013
+Gaaju Bomma | Hi Nanna | 2023
 Abbanee Tiyyani | Jagadeka Veerudu Athiloka Sundari | 1990
 Adiga Adiga | Ninnu Kori | 2017
 Blockbuster | Sarrainodu | 2016
@@ -196,6 +207,7 @@ Top Lesi Poddi | Iddarammayilatho | 2013
 Vachinde | Fidaa | 2017
 Yenti Yenti | Geetha Govindam | 2018
 [mr-IN]
+Navri Aali Navryachya Gava | Shrikant Narayan | 1999
 Adhir Man Jhale | Nilkanth Master | 2015
 Apsara Aali | Natarang | 2010
 Chandra | Chandramukhi | 2022
@@ -216,6 +228,8 @@ Wajle Ki Bara | Natarang | 2010
 Yad Lagla | Sairat | 2016
 Zingaat | Sairat | 2016
 [gu-IN]
+Jode Rahejo Raj | Gujarati folk |
+Radha Ne Shyam Mali Jashe | Sachin-Jigar | 2018
 Chaar Bangdi Vali Gaadi | Kinjal Dave |
 Chogada | Loveyatri | 2018
 Dholida Dhol Re Vagad | Garba song |
@@ -229,6 +243,9 @@ Sanedo | Gujarati folk |
 Tara Vina Shyam | Garba song |
 Vhalam Aavo Ne | Love Ni Bhavai | 2017
 [kn-IN]
+Love You Chinna | Love Mocktail | 2020
+Dwapara | Krishnam Pranaya Sakhi | 2024
+Yaava Mohana Murali | Rathnamala Prakash |
 Anisuthide Yaako Indu | Mungaru Male | 2006
 Belageddu | Kirik Party | 2016
 Bombe Helutaithe | Raajakumara | 2017
@@ -245,6 +262,8 @@ Singara Siriye | Kantara | 2022
 Toofan | KGF: Chapter 2 | 2022
 Varaha Roopam | Kantara | 2022
 [ml-IN]
+Vaathilil Aa Vaathilil | Ustad Hotel | 2012
+Nee Himamazhayayi | Edakkad Battalion 06 | 2019
 Aluva Puzha | Premam | 2015
 Armadham | Aavesham | 2024
 Darshana | Hridayam | 2022
@@ -264,6 +283,11 @@ Scene Contra | Premam | 2015
 Thumbi Vaa | Olangal | 1982
 Uyire | Minnal Murali | 2021
 [od-IN]
+Nila Nayana | Shakti Mishra | 2004
+Nali Sadhi | Pabar | 2024
+Lal Taha Taha Golapa | Lofer | 2011
+Tume Mo Nayana Tara | Target | 2013
+Sindura Pindhibu Nali Nali | Sonu Nigam | 2005
 Ahe Nila Saila | Salabega bhajan |
 Bande Utkala Janani | Odisha state song |
 Chhi Chhi Chhi Re Nani | Satyanarayan Adhikari |
@@ -272,6 +296,9 @@ Jagannatha Ho Kichhi Magu Nahin Tote | Odia bhajan |
 Rangabati | Jitendra Haripal and Krishna Patel |
 Rasarkeli Bo | Sambalpuri folk |
 [en-IN]
+Memories | Maroon 5 | 2019
+Mirrors | Justin Timberlake | 2013
+Cheap Thrills | Sia | 2016
 Believer | Imagine Dragons | 2017
 Billie Jean | Michael Jackson | 1982
 Blank Space | Taylor Swift | 2014
