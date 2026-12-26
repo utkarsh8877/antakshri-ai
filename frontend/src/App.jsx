@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
+import ChooseMode from "./components/ChooseMode.jsx";
 import Confetti from "./components/Confetti.jsx";
-import Lobby from "./components/Lobby.jsx";
+import Home from "./components/Home.jsx";
+import PlayerSetup from "./components/PlayerSetup.jsx";
 import Scoreboard from "./components/Scoreboard.jsx";
 import SongChain from "./components/SongChain.jsx";
 import Stage from "./components/Stage.jsx";
@@ -20,8 +22,10 @@ import {
 import { playInOrder, stopAudio, unlockAudio, voice } from "./lib/audio.js";
 import { clearSession, loadSession, saveSession } from "./lib/session.js";
 import { AVATARS } from "./lib/languages.js";
+import { useScreen } from "./lib/useScreen.js";
 
 export default function App() {
+  const { screen, go, replace } = useScreen();
   const [health, setHealth] = useState(null);
   const [name, setName] = useState("");
   const [avatar, setAvatar] = useState(AVATARS[0]);
@@ -52,6 +56,9 @@ export default function App() {
       }
     );
   }
+
+  // An error belongs to the screen it happened on.
+  useEffect(() => setLobbyError(""), [screen]);
 
   useEffect(() => {
     getHealth()
@@ -142,6 +149,7 @@ export default function App() {
     setMe(res.player);
     setRoom(res.room);
     setFeedback(null);
+    replace("play"); // where leaving the game leads
   }
 
   function exitRoom(message = "") {
@@ -156,7 +164,7 @@ export default function App() {
   async function enter(action) {
     setLobbyError("");
     if (!name.trim()) {
-      setLobbyError("Pick a stage name first.");
+      setLobbyError("Enter your name first.");
       return;
     }
     unlockAudio();
@@ -234,13 +242,18 @@ export default function App() {
   const isMock = health?.sarvam?.mock_mode ?? false;
 
   if (!room) {
+    if (screen === "home") return <Home onPlay={() => go("play")} />;
+    if (screen === "play") {
+      return <ChooseMode error={lobbyError} onChoose={go} onBack={() => go("home")} />;
+    }
     return (
-      <Lobby
+      <PlayerSetup
+        mode={screen}
         {...{ name, setName, avatar, setAvatar, language, setLanguage, joinCode, setJoinCode }}
         {...{ busy, isMock }}
         error={lobbyError}
-        onCreate={handleCreate}
-        onJoin={handleJoin}
+        onStart={() => (screen === "join" ? handleJoin() : handleCreate(screen))}
+        onBack={() => go("play")}
       />
     );
   }

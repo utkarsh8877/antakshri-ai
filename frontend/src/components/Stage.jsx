@@ -1,8 +1,8 @@
 import React from "react";
 import { DEMO_CLIPS } from "../lib/languages.js";
 import AiPerformance from "./AiPerformance.jsx";
+import Avatar from "./Avatar.jsx";
 import HintPanel from "./HintPanel.jsx";
-import { PlayerIcon } from "./Icons.jsx";
 import MicRecorder from "./MicRecorder.jsx";
 import TurnTimer from "./TurnTimer.jsx";
 
@@ -84,7 +84,7 @@ export default function Stage({
     return (
       <main className="stage stage--won">
         <div className="win">
-          <PlayerIcon avatar={room.winner.avatar} />
+          <Avatar avatar={room.winner.avatar} />
           <h2>{room.winner.id === me?.id ? "You win!" : `${room.winner.name} wins!`}</h2>
           <p>
             {room.winner.score} points, {room.total_songs} songs sung
@@ -116,7 +116,7 @@ export default function Stage({
       <div className="stage-news">
         {said && room.target_sound && (
           <p className="said">
-            <PlayerIcon avatar="🐦" />
+            <Avatar avatar="🐦" />
             {said}
           </p>
         )}
