@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import AiPerformance from "./components/AiPerformance.jsx";
 import Confetti from "./components/Confetti.jsx";
 import HintPanel from "./components/HintPanel.jsx";
 import MicRecorder from "./components/MicRecorder.jsx";
@@ -9,7 +10,6 @@ import {
   joinRoom,
   leaveRoom,
   markRecording,
-  playBase64Audio,
   restartGame,
   resumeRoom,
   setToken,
@@ -17,6 +17,7 @@ import {
   submitAudioTurn,
   submitTextTurn,
 } from "./lib/api.js";
+import { playInOrder, stopAudio, unlockAudio, voice } from "./lib/audio.js";
 import { clearSession, loadSession, saveSession } from "./lib/session.js";
 import { AVATARS, DEMO_CLIPS, LANGUAGES } from "./lib/languages.js";
 
@@ -29,13 +30,27 @@ export default function App() {
   const [lobbyError, setLobbyError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const [room, setRoom] = useState(null);
+  const [room, setRoomState] = useState(null);
   const [me, setMe] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const [confettiKey, setConfettiKey] = useState(0);
   const [copied, setCopied] = useState(false);
 
+  // The AI's song while it is being performed: { ...performance, playing }
+  const [performance, setPerformance] = useState(null);
+
   const [typedLyric, setTypedLyric] = useState("");
+
+  // Note when the turn ends as soon as the news arrives, because the clock may only be
+  // shown later, after the AI's song.
+  function setRoom(next) {
+    setRoomState(
+      next && {
+        ...next,
+        endsAt: next.seconds_left == null ? null : Date.now() + next.seconds_left * 1000,
+      }
+    );
+  }
 
   useEffect(() => {
     getHealth()
@@ -72,7 +87,7 @@ export default function App() {
         if (msg.type === "turn_result") {
           setFeedback(msg);
           if (msg.accepted) setConfettiKey((k) => k + 1);
-          playBase64Audio(msg.announcement?.audio_base64);
+          perform(msg);
         }
       };
       ws.onclose = () => {
@@ -100,6 +115,26 @@ export default function App() {
     };
   }, [room?.code]);
 
+  async function perform(msg) {
+    const { performance: act, announcement } = msg;
+    setPerformance(act ? { ...act, playing: false } : null);
+    const finished = await playInOrder([
+      act && voice(act.intro),
+      act?.clip && {
+        src: act.clip.url,
+        seconds: act.clip_seconds,
+        onStart: () => setPerformance((p) => p && { ...p, playing: true }),
+      },
+      voice(announcement),
+    ]);
+    if (finished) setPerformance(null);
+  }
+
+  function skipPerformance() {
+    stopAudio();
+    setPerformance(null);
+  }
+
   function enterRoom(res) {
     setToken(res.token);
     saveSession(res.room.code, res.token);
@@ -109,6 +144,7 @@ export default function App() {
   }
 
   function exitRoom(message = "") {
+    skipPerformance();
     setToken(null);
     clearSession();
     setRoom(null);
@@ -122,6 +158,7 @@ export default function App() {
       setLobbyError("Pick a stage name first! 🎤");
       return;
     }
+    unlockAudio();
     setBusy(true);
     try {
       enterRoom(await action());
@@ -189,7 +226,8 @@ export default function App() {
   }
 
   const isMock = health?.sarvam?.mock_mode ?? true;
-  const isMyTurn = room && me && room.current_player_id === me.id && !room.winner;
+  const isMyTurn = room && me && room.current_player_id === me.id && !room.winner && !performance;
+  const aiIsThinking = !performance && room?.players.find((p) => p.id === room.current_player_id)?.is_ai;
   const isHost = room && me && room.players.find((p) => !p.is_ai)?.id === me.id;
   const lastSong = room?.played_songs[room.played_songs.length - 1];
   const songCard = lastSong?.about[me?.language_code] || lastSong?.about["en-IN"];
@@ -343,7 +381,7 @@ export default function App() {
         <main>
           <div className="players-strip">
             {room.players.map((p) => {
-              const active = p.id === room.current_player_id;
+              const active = performance ? p.is_ai : p.id === room.current_player_id;
               return (
                 <div
                   key={p.id}
@@ -367,23 +405,31 @@ export default function App() {
           <div className="stage-grid">
             <section className="card orb-card">
               <div className="turn-banner">
-                {room.winner
+                {performance
+                  ? "🐦 BULBUL'S TURN"
+                  : aiIsThinking
+                  ? `🐦 Bulbul is finding a song from ${room.target_sound}...`
+                  : room.winner
                   ? `🏆 ${room.winner.name} WINS!`
                   : isMyTurn
                   ? "🎤 YOUR TURN — LIGHT IT UP!"
                   : `⏳ ${room.current_player_name || "Friend"}'s turn`}
               </div>
 
-              <TurnTimer room={room} />
+              {!performance && <TurnTimer room={room} />}
 
+              {performance ? (
+                <AiPerformance performance={performance} playing={performance.playing} onSkip={skipPerformance} />
+              ) : (
               <div
                 key={room.target_sound || "free"}
                 className={`sound-orb ${room.target_sound ? "" : "sound-orb--free"}`}
               >
                 {room.target_sound || "ANY"}
               </div>
+              )}
 
-              {targetScripts.length > 0 && (
+              {!performance && targetScripts.length > 0 && (
                 <div className="script-hints">
                   {targetScripts.map(([code, ch]) => (
                     <span key={code} className="script-badge">
@@ -393,11 +439,13 @@ export default function App() {
                 </div>
               )}
 
-              <div className="bulbul-bubble">
-                🔊 <span>Bulbul:</span> {lastAnnouncement}
-              </div>
+              {!performance && (
+                <div className="bulbul-bubble">
+                  🔊 <span>Bulbul:</span> {lastAnnouncement}
+                </div>
+              )}
 
-              {feedback && (
+              {feedback && !performance && (
                 <div
                   className={`feedback ${feedback.accepted ? "feedback--ok" : "feedback--bad"}`}
                   style={{ marginTop: 16, textAlign: "left" }}
@@ -431,11 +479,14 @@ export default function App() {
               <MicRecorder
                 disabled={!isMyTurn}
                 isBusy={busy}
-                onStart={() => markRecording(room.code).catch(() => {})}
+                onStart={() => {
+                  stopAudio(); // so the mic never hears Bulbul
+                  markRecording(room.code).catch(() => {});
+                }}
                 onAudioReady={handleAudioTurn}
               />
 
-              {room.winner ? (
+              {room.winner && !performance ? (
                 <button type="button" className="btn btn--mango" onClick={handleRestart} disabled={busy}>
                   Play again 🔁
                 </button>
@@ -443,7 +494,8 @@ export default function App() {
                 isMyTurn && <HintPanel room={room} disabled={busy} />
               )}
 
-              <div className="divider">Or type transliterated lyrics / test a demo clip</div>
+              <details className="type-instead" open={isMock}>
+                <summary>Can&apos;t sing right now? Type it</summary>
 
               <form
                 className="lyrics-form"
@@ -490,6 +542,7 @@ export default function App() {
                   </button>
                 ))}
               </div>}
+              </details>
             </section>
 
             <aside className="card">

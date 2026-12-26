@@ -4,6 +4,7 @@ The AI only ever sings or hints at songs from songs.txt, so it can't invent one.
 """
 from __future__ import annotations
 
+import json
 import random
 import re
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ from .dedup import normalize_title
 from .phonetics import extract_words, get_first_sound, get_last_sound, sounds_match
 
 SONGS_FILE = Path(__file__).resolve().parent / "songs.txt"
+PREVIEWS_FILE = Path(__file__).resolve().parent / "previews.json"  # made by tools/fetch_previews.py
 LANGUAGE_NAMES = {
     "hi-IN": "Hindi", "pa-IN": "Punjabi", "bn-IN": "Bengali", "ta-IN": "Tamil",
     "te-IN": "Telugu", "mr-IN": "Marathi", "gu-IN": "Gujarati", "kn-IN": "Kannada",
@@ -65,6 +67,14 @@ class Song:
         return f"It starts with the word: {self.title.replace('-', ' ').split()[0]}."
 
 
+def song_key(song: Song) -> str:
+    return f"{song.language_code}|{song.title}"
+
+
+def load_previews(path: Path = PREVIEWS_FILE) -> Dict[str, Dict[str, str]]:
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
 def load_songs(path: Path = SONGS_FILE) -> List[Song]:
     songs: List[Song] = []
     lang = ""
@@ -83,6 +93,10 @@ def load_songs(path: Path = SONGS_FILE) -> List[Song]:
 class SongBank:
     def __init__(self, songs: Optional[List[Song]] = None) -> None:
         self.songs = songs if songs is not None else load_songs()
+        self.previews = load_previews()
+
+    def preview(self, song: Song) -> Optional[Dict[str, str]]:
+        return self.previews.get(song_key(song))
 
     def find_title(self, title: Optional[str]) -> Optional[Song]:
         """Map a title from the LLM ('Rowdy Baby (Maari 2)') onto the list."""
@@ -115,8 +129,12 @@ class SongBank:
         languages: Iterable[str],
         played: Iterable[Dict[str, Any]],
         any_language: bool = True,
+        playable: bool = False,
     ) -> Optional[Song]:
-        """Pick an unplayed song for the sound, preferring earlier languages."""
+        """Pick an unplayed song for the sound, preferring earlier languages.
+
+        With playable=True, songs that have a real audio clip come first.
+        """
         used = {normalize_title(p.get("song_title")) for p in played}
         used |= {normalize_title(p.get("translit_text")) for p in played}
         options = [
@@ -124,6 +142,8 @@ class SongBank:
             if normalize_title(s.title) not in used
             and (not target_sound or sounds_match(target_sound, s.first_sound))
         ]
+        if playable:
+            options = [s for s in options if self.preview(s)] or options
         for lang in languages:
             matches = [s for s in options if s.language_code == lang]
             if matches:

@@ -4,7 +4,7 @@ Play Antakshri across **any Indian language**! Friends join a live room, sing in
 
 ## Two Modes, One Engine
 - **Group:** friends join with a room code and the AI hosts. It names each song, calls the next sound in the next player's language and gives hints.
-- **Solo:** the AI is your opponent. It answers in the language you just sang in.
+- **Solo:** the AI is your opponent. It recognises your song, takes your last sound, plays a real song that starts with it (a 15-second iTunes preview) and gives you the next sound. It answers in the language you sang in whenever it can.
 
 ## How Every Turn Works
 1. **Hear (`saaras:v4`, `mode: "translit"`):** turns singing in any language into Latin letters and detects the language.
@@ -16,7 +16,7 @@ Play Antakshri across **any Indian language**! Friends join a live room, sing in
 
 **Rules:** 10 points a song, +5 on a streak, −2 per hint, 60 seconds a turn, first to 60 wins. If everyone passes, the sound resets. If the AI has no song left, you get 20 points.
 
-**Add songs** in `backend/songs.txt`: one `title | film or artist | year` per line, under its language.
+**Add songs** in `backend/songs.txt`: one `title | film or artist | year` per line, under its language. Then run `python tools/fetch_previews.py` to find its audio clip.
 
 ## Deploy Live (One-Click, 3 Minutes)
 

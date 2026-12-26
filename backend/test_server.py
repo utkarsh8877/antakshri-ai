@@ -12,10 +12,10 @@ from fastapi.testclient import TestClient
 
 from backend import main, sarvam_client
 from backend.dedup import find_duplicate_song
-from backend.game import MAX_HINTS, WIN_SCORE, GameManager
+from backend.game import CLIP_SECONDS, MAX_HINTS, WIN_SCORE, GameManager
 from backend.phonetics import get_first_sound, get_last_sound, sounds_match
 from backend.sarvam_client import SarvamClient
-from backend.songbank import SongBank
+from backend.songbank import SongBank, song_key
 
 
 def run(coro):
@@ -80,9 +80,25 @@ class TestModes(unittest.TestCase):
         self.assertTrue(sounds_match("B", get_first_sound(reply["song_title"])[0]))
         self.assertIs(room.current_player, me)
 
+        gm.bank.previews = {}  # so only the language decides
         room, me = gm.create_room("Asha", "hi-IN", mode="solo")
         run(gm.process_turn(room, me, "why this kolaveri di", "ta-IN"))  # ends in D
         self.assertEqual(run(gm.play_ai_turn(room))["language_code"], "ta-IN")
+
+    def test_ai_performs_a_real_song_then_gives_the_next_sound(self) -> None:
+        gm = mock_manager()
+        song = next(s for s in gm.bank.songs if s.title == "Brown Munde")
+        gm.bank.previews = {song_key(song): {"url": "https://example.com/clip.m4a"}}
+        room, me = gm.create_room("Asha", "pa-IN", mode="solo")
+        heard = run(gm.process_turn(room, me, "rowdy baby"))
+        self.assertIn('last word was "baby"', heard["message"])
+        reply = run(gm.play_ai_turn(room))
+        self.assertEqual(reply["performance"]["title"], "Brown Munde")  # the only one with a clip
+        self.assertEqual(reply["performance"]["clip"]["url"], "https://example.com/clip.m4a")
+        self.assertIn("Brown Munde", reply["performance"]["intro"]["text"])
+        self.assertIn("D", reply["announcement"]["text"])
+        # The player's 60 seconds only start after the song.
+        self.assertGreater(room.turn_deadline - time.time(), 60 + CLIP_SECONDS - 1)
 
     def test_player_wins_bonus_when_ai_is_stuck(self) -> None:
         gm = mock_manager()
