@@ -225,6 +225,25 @@ class TestModes(unittest.TestCase):
         room.busy = True
         self.assertFalse(gm.expired(room))
 
+    def test_singing_pauses_the_clock(self) -> None:
+        gm = mock_manager()
+        room, me = gm.create_room("Asha", mode="solo")
+        run(gm.process_turn(room, me, "rowdy baby"))
+        run(gm.play_ai_turn(room))
+        room.turn_deadline = time.time() + 25
+        gm.recording(room, me)
+        self.assertTrue(room.to_dict()["singing"])
+        room.turn_deadline -= 30  # half a minute of singing
+        self.assertFalse(gm.expired(room))
+        gm.recording_over(room)
+        self.assertFalse(room.to_dict()["singing"])
+        self.assertAlmostEqual(room.turn_deadline - time.time(), 25, delta=1)
+
+        room.turn_deadline = time.time() + 2  # nearly out of time: still a fair second try
+        gm.recording(room, me)
+        gm.recording_over(room)
+        self.assertGreater(room.turn_deadline - time.time(), 9)
+
     def test_win_and_restart(self) -> None:
         gm = mock_manager()
         room, p1 = gm.create_room("A")
@@ -404,6 +423,7 @@ class TestApi(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertIn("Try again", res.json()["message"])
         self.assertFalse(main.manager.get_room(code).busy)
+        self.assertFalse(res.json()["room"]["singing"])
 
 
 if __name__ == "__main__":

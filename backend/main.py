@@ -234,6 +234,7 @@ async def sing_audio(
         return failed("Saaras couldn't process that recording. Try again!")
     finally:
         room.busy = False
+        manager.recording_over(room)
 
     if stt.get("error") and not stt.get("transcript"):
         return failed(stt["error"])
