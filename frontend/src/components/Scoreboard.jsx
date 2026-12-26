@@ -1,5 +1,5 @@
 import React from "react";
-import { PlayerIcon } from "./Icons.jsx";
+import Avatar from "./Avatar.jsx";
 
 export default function Scoreboard({ room, me, performing }) {
   return (
@@ -9,7 +9,7 @@ export default function Scoreboard({ room, me, performing }) {
         const share = Math.min(100, (Math.max(0, p.score) / room.win_score) * 100);
         return (
           <div key={p.id} className={`score ${active ? "score--active" : ""}`}>
-            <PlayerIcon avatar={p.avatar} />
+            <Avatar avatar={p.avatar} />
             <div className="score-who">
               <strong>{p.name}</strong>
               <small>

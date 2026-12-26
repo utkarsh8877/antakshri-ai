@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { PlayerIcon, StopIcon } from "./Icons.jsx";
+import { MicIcon, StopIcon } from "./Icons.jsx";
 
 const MAX_SECONDS = 28;
 
@@ -82,7 +82,7 @@ export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, i
         style={{ "--sung": `${(elapsed / MAX_SECONDS) * 100}%` }}
         aria-label={label}
       >
-        {recording ? <StopIcon /> : <PlayerIcon avatar="🎤" />}
+        {recording ? <StopIcon /> : <MicIcon />}
       </button>
       <strong>{label}</strong>
       {recording && <small>{MAX_SECONDS - elapsed}s left</small>}

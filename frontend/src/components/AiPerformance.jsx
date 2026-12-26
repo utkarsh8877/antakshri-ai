@@ -1,5 +1,5 @@
 import React from "react";
-import { PlayerIcon } from "./Icons.jsx";
+import Avatar from "./Avatar.jsx";
 
 /** The AI's turn on stage: it announces its song, then the real clip plays. */
 export default function AiPerformance({ performance, playing, onSkip }) {
@@ -10,7 +10,7 @@ export default function AiPerformance({ performance, playing, onSkip }) {
         <img src={clip.artwork} alt="" width="300" height="300" />
       ) : (
         <div className="act-noart">
-          <PlayerIcon avatar="🐦" />
+          <Avatar avatar="🐦" />
         </div>
       )}
       <div className="act-info">
