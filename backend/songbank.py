@@ -33,6 +33,15 @@ def _loose(text: str) -> str:
     return " ".join(out.split())
 
 
+def title_was_sung(title: Optional[str], sung_line: str) -> bool:
+    """True if every word of the title is in the line, in any order and allowing for spelling."""
+    title_words = _loose(re.sub(r"\(.*?\)", "", title or "")).split()
+    sung = _loose(sung_line).split()
+    return bool(title_words) and all(
+        any(SequenceMatcher(None, word, other).ratio() >= 0.8 for other in sung) for word in title_words
+    )
+
+
 @dataclass(frozen=True)
 class Song:
     title: str
@@ -55,13 +64,15 @@ class Song:
     @property
     def about(self) -> str:
         year = f" ({self.year})" if self.year else ""
-        return f"{self.title} is a {self.language} song. It comes from: {self.source}{year}."
+        article = "an" if self.language[0] in "EO" else "a"
+        return f"{self.title} is {article} {self.language} song. It comes from: {self.source}{year}."
 
     def hint(self, level: int) -> str:
         if level == 1:
             when = f" from {self.year}" if self.year else ""
             words = len(self.title.replace("-", " ").split())
-            return f"A {self.language} song{when}. The title has {words} word{'s' if words > 1 else ''}."
+            article = "An" if self.language[0] in "EO" else "A"
+            return f"{article} {self.language} song{when}. The title has {words} word{'s' if words > 1 else ''}."
         if level == 2:
             return f"Think of: {self.source}."
         return f"It starts with the word: {self.title.replace('-', ' ').split()[0]}."

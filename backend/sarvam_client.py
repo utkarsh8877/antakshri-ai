@@ -17,7 +17,7 @@ import os
 import re
 from typing import Any, Dict, Optional, Tuple
 
-from .songbank import SongBank
+from .songbank import SongBank, title_was_sung
 
 try:
     import httpx
@@ -214,12 +214,17 @@ class SarvamClient:
         prompt = (
             "You are the song-validity judge for a multilingual Indian Antakshari game.\n"
             "Given a short transliterated line sung by a player (from speech-to-text, so minor "
-            "spelling variations are fine), decide whether it is a real song lyric in any Indian "
-            "language or English, versus gibberish or random filler words.\n"
-            "Only give song_title if you are sure of it, otherwise null. Never guess a title.\n"
+            "spelling variations are fine), give one verdict:\n"
+            '- "real": you recognise it as a line from a real song in any Indian language or English.\n'
+            '- "unsure": it has real words but you do not recognise the song. Misheard, mixed-language, '
+            "repeated or odd-looking lines belong here. There are far more songs than you know.\n"
+            '- "gibberish": almost none of it is a word in any language, only keyboard mashing or '
+            "made-up sounds.\n"
+            "Only give song_title if you are sure of it, otherwise null. Never guess a title. "
+            "Write it in Latin letters.\n"
             "Do NOT judge starting or ending letters.\n"
             "Respond ONLY with valid JSON: "
-            '{"is_real_song": true/false, "song_title": string or null, '
+            '{"verdict": "real"/"unsure"/"gibberish", "song_title": string or null, '
             '"film_or_artist": string or null, "confidence": 0.0-1.0, "reason": "short fun explanation"}'
         )
 
@@ -253,12 +258,21 @@ class SarvamClient:
                 data = resp.json()
 
             parsed = extract_json(data["choices"][0]["message"].get("content"))
+            verdict = parsed.get("verdict")
+            if verdict not in ("real", "unsure", "gibberish"):
+                raise ValueError(f"Unknown verdict {verdict!r}")
             title = parsed.get("song_title") or None
             listed = self.bank.find_title(title)
+            # The model often names the wrong song, so the host only repeats a title that is
+            # on our list or was actually sung.
+            if verdict != "real" or not (listed or title_was_sung(title, cleaned)):
+                title = listed = None
             source = parsed.get("film_or_artist")
             about = listed.about if listed else (f"{title}. It comes from: {source}." if title and source else None)
             return {
-                "is_real_song": parsed.get("is_real_song") is True,
+                "is_real_song": verdict != "gibberish",
+                # A real song it doesn't know still counts, for fewer points.
+                "unverified": verdict == "unsure",
                 "song_title": listed.title if listed else title,
                 "language": listed.language_code if listed else language_code,
                 "about": about,

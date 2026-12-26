@@ -15,7 +15,7 @@ from backend.dedup import find_duplicate_song
 from backend.game import CLIP_SECONDS, MAX_HINTS, WIN_SCORE, GameManager
 from backend.phonetics import SOUND_SCRIPT_HINTS, get_first_sound, get_last_sound, sounds_match
 from backend.sarvam_client import SarvamClient
-from backend.songbank import SongBank, song_key
+from backend.songbank import SongBank, song_key, title_was_sung
 
 
 def run(coro):
@@ -208,7 +208,7 @@ class TestSarvamCalls(unittest.TestCase):
         return lambda _: httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
 
     def test_gibberish_is_rejected(self) -> None:
-        sarvam = self.client(self.chat('{"is_real_song": false, "song_title": null, "reason": "Not a song"}'))
+        sarvam = self.client(self.chat('{"verdict": "gibberish", "song_title": null, "reason": "Not a song"}'))
         self.assertFalse(run(sarvam.verify_real_song("blorp zindle quax"))["is_real_song"])
 
     def test_empty_reply_is_marked_unverified_and_scores_less(self) -> None:
@@ -222,11 +222,34 @@ class TestSarvamCalls(unittest.TestCase):
 
     def test_unlisted_song_from_the_llm(self) -> None:
         sarvam = self.client(self.chat(
-            '```json\n{"is_real_song": true, "song_title": "Some Song", "film_or_artist": "Some Film"}\n```'
+            '```json\n{"verdict": "real", "song_title": "Some Song", "film_or_artist": "Some Film"}\n```'
         ))
-        verdict = run(sarvam.verify_real_song("some unlisted line"))
+        verdict = run(sarvam.verify_real_song("song for some unlisted line"))
         self.assertEqual(verdict["song_title"], "Some Song")
         self.assertIn("Some Film", verdict["about"])
+
+    def test_unknown_song_is_accepted_for_fewer_points_and_not_named(self) -> None:
+        gm = GameManager(self.client(self.chat('{"verdict": "unsure", "song_title": "A Guess"}')))
+        room, p1 = gm.create_room("A")
+        result = run(gm.process_turn(room, p1, "some words from a rare song"))
+        self.assertTrue(result["accepted"])
+        self.assertIsNone(result["song_title"])
+        self.assertEqual(p1.score, 5)
+
+    def test_title_that_was_not_sung_is_not_repeated(self) -> None:
+        sarvam = self.client(self.chat('{"verdict": "real", "song_title": "Papa Was a Rollin\' Stone", "film_or_artist": "X"}'))
+        verdict = run(sarvam.verify_real_song("some other english line"))
+        self.assertTrue(verdict["is_real_song"])
+        self.assertIsNone(verdict["song_title"])
+        self.assertIsNone(verdict["about"])
+
+    def test_listed_title_from_the_llm_is_trusted(self) -> None:
+        sarvam = self.client(self.chat('{"verdict": "real", "song_title": "Shape of You"}'))
+        self.assertEqual(run(sarvam.verify_real_song("a verse without its title"))["song_title"], "Shape of You")
+
+    def test_title_words_may_be_in_any_order(self) -> None:
+        self.assertTrue(title_was_sung("Take Me Home, Country Roads", "country roads take me home"))
+        self.assertFalse(title_was_sung("ऐरणीच्या देवा तुला", "airanichya deva tula"))
 
     def test_song_card_is_translated_once_per_language(self) -> None:
         calls = []
