@@ -93,6 +93,8 @@ h1:focus { outline: none; box-shadow: none; }
   color: #fff;
   overflow: hidden;
 }
+.home-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; }
+.home-bar .btn { box-shadow: none; }
 .home-lead { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr); align-items: end; gap: 24px clamp(32px, 6vw, 110px); }
 .home h1 { font-size: clamp(46px, 7.4vw, 150px); font-weight: 800; font-stretch: 76%; line-height: 0.94; letter-spacing: -0.01em; text-wrap: balance; }
 .home-lead p { margin-bottom: 20px; font-size: clamp(19px, 1.6vw, 26px); line-height: 1.35; }

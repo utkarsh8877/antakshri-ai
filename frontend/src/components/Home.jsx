@@ -1,12 +1,22 @@
 import React from "react";
+import { useInstall } from "../lib/install.js";
 
 // The sound N in every script the game speaks. They light up one after another.
 const LETTERS = ["न", "ਨ", "ন", "ந", "న", "ન", "ನ", "ന", "ନ", "N"];
 
 export default function Home({ onPlay }) {
+  const { install, showSafariSteps } = useInstall();
   return (
     <main className="home">
-      <p className="wordmark">Antakshri AI</p>
+      <header className="home-bar">
+        <p className="wordmark">Antakshri AI</p>
+        {install && (
+          <button type="button" className="btn" onClick={install}>
+            Install app
+          </button>
+        )}
+        {showSafariSteps && <p>Keep it in your Dock: File, then Add to Dock</p>}
+      </header>
       <div className="home-lead">
         <h1 tabIndex={-1}>Sing in any Indian language. Match the sound.</h1>
         <div>
