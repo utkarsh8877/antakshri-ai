@@ -394,6 +394,71 @@ class TestSarvamCalls(unittest.TestCase):
         self.assertEqual(calls[0]["target_language_code"], "hi-IN")
 
 
+class FakePhone:
+    """A socket that takes this long to receive a message."""
+
+    def __init__(self, seconds: float = 0, broken: bool = False) -> None:
+        self.seconds, self.broken = seconds, broken
+        self.got, self.closed = [], False
+
+    async def send_json(self, payload) -> None:
+        if self.broken:
+            raise RuntimeError("gone")
+        await asyncio.sleep(self.seconds)
+        self.got.append(payload)
+
+    async def close(self, code: int = 1000) -> None:
+        self.closed = True
+
+
+class TestBroadcast(unittest.TestCase):
+    def test_a_slow_phone_does_not_delay_the_others(self) -> None:
+        async def play():
+            hub, slow, quick = main.ConnectionHub(), FakePhone(0.5), FakePhone()
+            hub.rooms["ROOM1"] = [slow, quick]
+            sending = asyncio.create_task(hub.broadcast("ROOM1", {"n": 1}))
+            await asyncio.sleep(0.05)
+            self.assertEqual((len(quick.got), len(slow.got)), (1, 0))
+            await sending
+            self.assertEqual(len(slow.got), 1)
+
+        run(play())
+
+    def test_stuck_and_broken_phones_are_dropped(self) -> None:
+        async def play():
+            hub, stuck, broken, quick = main.ConnectionHub(), FakePhone(60), FakePhone(broken=True), FakePhone()
+            hub.rooms["ROOM1"] = [stuck, broken, quick]
+            with mock.patch.object(main, "SEND_SECONDS", 0.05):
+                await hub.broadcast("ROOM1", {"n": 1})
+            await asyncio.sleep(0)
+            self.assertEqual(hub.rooms["ROOM1"], [quick])
+            self.assertTrue(stuck.closed and broken.closed)
+            self.assertEqual(len(quick.got), 1)
+
+        run(play())
+
+    def test_a_slow_phone_does_not_stop_the_clock_in_other_rooms(self) -> None:
+        async def play():
+            rooms = {"SLOW1": mock.Mock(code="SLOW1"), "FAST1": mock.Mock(code="FAST1")}
+            for room in rooms.values():
+                room.current_player = None
+            slow, quick = FakePhone(0.5), FakePhone()
+            hub = main.ConnectionHub()
+            hub.rooms = {"SLOW1": [slow], "FAST1": [quick]}
+            fake = mock.Mock(rooms=rooms, expired=lambda room: True, pass_turn=lambda room, timed_out: {})
+            real_sleep = asyncio.sleep
+            with mock.patch.object(main, "hub", hub), mock.patch.object(main, "manager", fake), \
+                    mock.patch.object(main.asyncio, "sleep", lambda s: real_sleep(s if s < 1 else 0.05)):
+                clock = asyncio.create_task(main.turn_clock())
+                await real_sleep(0.08)
+                clock.cancel()
+                self.assertTrue(quick.got)
+                self.assertFalse(slow.got)
+                await real_sleep(0.6)
+
+        run(play())
+
+
 class TestApi(unittest.TestCase):
     def setUp(self) -> None:
         patcher = mock.patch.object(main.sarvam, "mock_mode", True)
