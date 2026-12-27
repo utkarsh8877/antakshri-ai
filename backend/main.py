@@ -18,6 +18,7 @@ from .sarvam_client import LANGUAGE_LABELS, SarvamClient
 logger = logging.getLogger("antakshri")
 MAX_AUDIO_BYTES = 5 * 1024 * 1024
 AI_THINKING_SECONDS = 1.5
+SEND_SECONDS = 15  # a phone that takes longer is dropped, and reconnects by itself
 
 sarvam = SarvamClient()
 manager = GameManager(sarvam)
@@ -53,11 +54,22 @@ class ConnectionHub:
             self.rooms.pop(room_code, None)
 
     async def broadcast(self, room_code: str, payload: Dict[str, Any]) -> None:
-        for ws in list(self.rooms.get(room_code, [])):
-            try:
-                await ws.send_json(payload)
-            except Exception:
-                self.disconnect(room_code, ws)
+        """Send to every phone at once, so a slow one never holds up the others."""
+        await asyncio.gather(*(self._send(room_code, ws, payload) for ws in list(self.rooms.get(room_code, []))))
+
+    async def _send(self, room_code: str, ws: WebSocket, payload: Dict[str, Any]) -> None:
+        try:
+            await asyncio.wait_for(ws.send_json(payload), SEND_SECONDS)
+        except Exception:
+            self.disconnect(room_code, ws)
+            run_later(self._close(ws))
+
+    @staticmethod
+    async def _close(ws: WebSocket) -> None:
+        try:
+            await ws.close(code=1011)
+        except Exception:
+            pass  # it had already gone
 
 
 hub = ConnectionHub()
@@ -95,7 +107,8 @@ async def turn_clock() -> None:
         for room in list(manager.rooms.values()):
             try:
                 if manager.expired(room):
-                    await publish(room, manager.pass_turn(room, timed_out=True))
+                    # Not awaited: a slow phone in one room must not stop the clock in the rest.
+                    run_later(publish(room, manager.pass_turn(room, timed_out=True)))
             except Exception:
                 logger.exception("Turn clock failed for a room")
 
