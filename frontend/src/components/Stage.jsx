@@ -3,13 +3,14 @@ import { DEMO_CLIPS } from "../lib/languages.js";
 import AiPerformance from "./AiPerformance.jsx";
 import Avatar from "./Avatar.jsx";
 import GameOver from "./GameOver.jsx";
+import Handoff from "./Handoff.jsx";
 import HintPanel from "./HintPanel.jsx";
 import MicRecorder from "./MicRecorder.jsx";
 import TurnTimer from "./TurnTimer.jsx";
 
 const BUZZED = ["sound_match", "duplicate", "real_song"];
 
-function Target({ room, me, onInvite, copied }) {
+function Target({ room, me, feedback, onInvite, copied }) {
   const sound = room.target_sound;
   if (!sound) {
     const alone = room.mode === "group" && room.players.length === 1;
@@ -32,8 +33,16 @@ function Target({ room, me, onInvite, copied }) {
   const scripts = room.target_scripts ?? {};
   const mine = scripts[me?.language_code];
   const others = [...new Set(Object.values(scripts))].filter((ch) => ch !== mine && ch !== sound);
+  // Only a song that has just been sung hands its letter over, not one found after a refresh.
+  const last = room.played_songs.at(-1);
+  const handsOver =
+    last?.last_word &&
+    feedback?.accepted &&
+    feedback.song_id === last.id &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   return (
-    <div className="target" key={sound}>
+    <div className={`target ${handsOver ? "target--handoff" : ""}`} key={`${last?.id} ${sound}`}>
+      {handsOver && <Handoff singer={last.player_name} word={last.last_word} sound={sound} />}
       <p>The next song starts with</p>
       <div className="target-letters">
         <span>{sound}</span>
@@ -103,7 +112,7 @@ export default function Stage({
         {!singing && !busy && !room.singing && <TurnTimer room={room} />}
       </div>
 
-      <Target {...{ room, me, onInvite, copied }} />
+      <Target {...{ room, me, feedback, onInvite, copied }} />
 
       <div className="stage-news">
         {said && room.target_sound && (

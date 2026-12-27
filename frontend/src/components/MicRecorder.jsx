@@ -2,15 +2,18 @@ import React, { useEffect, useRef, useState } from "react";
 import { MicIcon, StopIcon } from "./Icons.jsx";
 
 const MAX_SECONDS = 28;
+const HEARD = 0.05; // louder than a quiet room
+const SILENT_AFTER = 3000;
 
 export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, isBusy }) {
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+  const [silent, setSilent] = useState(false);
   const [micError, setMicError] = useState("");
   const mediaRecorderRef = useRef(null);
   const chunksRef = useRef([]);
   const timerRef = useRef(null);
-  const buttonRef = useRef(null);
+  const dialRef = useRef(null);
   const goneRef = useRef(false);
   const meterRef = useRef(null);
 
@@ -26,7 +29,7 @@ export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, i
     };
   }, []);
 
-  /** The ring around the button grows with your voice, so you can see the mic hears you. */
+  /** The rings around the button grow with your voice, so you can see the mic hears you. */
   function startMeter(stream) {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
@@ -35,17 +38,28 @@ export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, i
     analyser.fftSize = 512;
     ctx.createMediaStreamSource(stream).connect(analyser);
     const samples = new Uint8Array(analyser.fftSize);
+    const startedAt = performance.now();
+    let heard = false;
+    let level = 0;
     let frame;
     const draw = () => {
       analyser.getByteTimeDomainData(samples);
       const loudest = samples.reduce((max, v) => Math.max(max, Math.abs(v - 128)), 0) / 128;
-      buttonRef.current?.style.setProperty("--level", `${Math.round(Math.min(1, loudest * 1.6) * 22)}px`);
+      const now = Math.min(1, loudest * 1.6);
+      level = Math.max(now, level * 0.9); // jump up with the voice, then settle
+      dialRef.current?.style.setProperty("--level", level.toFixed(3));
+      if (!heard && loudest > HEARD) {
+        heard = true;
+        setSilent(false);
+      } else if (!heard && ctx.state === "running" && performance.now() - startedAt > SILENT_AFTER) {
+        setSilent(true);
+      }
       frame = requestAnimationFrame(draw);
     };
     draw();
     meterRef.current = () => {
       cancelAnimationFrame(frame);
-      buttonRef.current?.style.setProperty("--level", "0px");
+      setSilent(false);
       ctx.close();
     };
   }
@@ -111,19 +125,21 @@ export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, i
   const label = isBusy ? "Checking your song" : recording ? "Tap to finish" : disabled ? "Wait for your turn" : "Tap to sing";
   return (
     <div className="mic">
-      <button
-        type="button"
-        ref={buttonRef}
-        onClick={toggle}
-        disabled={(disabled && !recording) || isBusy}
-        className={recording ? "live" : ""}
-        style={{ "--sung": `${(elapsed / MAX_SECONDS) * 100}%` }}
-        aria-label={label}
-      >
-        {recording ? <StopIcon /> : <MicIcon />}
-      </button>
+      <div className="mic-dial" ref={dialRef}>
+        {recording && <><i /><i /></>}
+        <button
+          type="button"
+          onClick={toggle}
+          disabled={(disabled && !recording) || isBusy}
+          className={recording ? "live" : ""}
+          style={{ "--sung": `${(elapsed / MAX_SECONDS) * 100}%` }}
+          aria-label={label}
+        >
+          {recording ? <StopIcon /> : <MicIcon />}
+        </button>
+      </div>
       <strong>{label}</strong>
-      {recording && <small>{MAX_SECONDS - elapsed}s left</small>}
+      {recording && (silent ? <small role="status">I can&apos;t hear you. Is the mic on?</small> : <small>{MAX_SECONDS - elapsed}s left</small>)}
       {micError && <p role="alert">{micError}</p>}
     </div>
   );
