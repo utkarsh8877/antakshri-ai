@@ -14,7 +14,7 @@ Create a room and send the invite link to up to nine friends, or play solo again
 
 Say Riya sings "Kabira" and Simran, who chose Punjabi, is next.
 
-1. **Saaras v4** turns the singing into Latin letters, whatever the language: `Kabira Kabira`.
+1. **Saaras v4** turns the singing into Latin letters, whatever the language: `Kabira Kabira`. It is told which listed songs start with the letter in play, so it can favour them when the singing is unclear.
 2. **Python** takes the first and last sounds. It starts with K and ends with R. If the room had been waiting for a different sound, the turn would stop here.
 3. **Python** checks that nobody has already sung it.
 4. The line is looked up in a list of 327 songs. "Kabira" is there, so no model is asked. If it weren't, **Sarvam 105B** would look for the song while **Sarvam Prism** scored how likely the line is to be gibberish.

@@ -17,7 +17,7 @@ import json
 import logging
 import os
 import re
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from .songbank import SongBank, title_was_sung
 
@@ -33,6 +33,7 @@ except ImportError:  # pragma: no cover
     pass
 
 SARVAM_BASE = "https://api.sarvam.ai"
+MAX_KEYTERMS = 50  # Saaras takes no more, and up to 64 characters each
 GIBBERISH_CERTAINTY = 0.8  # below this, the singer gets the benefit of the doubt
 logger = logging.getLogger("antakshri.sarvam")
 
@@ -104,6 +105,7 @@ class SarvamClient:
         self.has_real_key = bool(self.api_key and self.api_key != "your_sarvam_api_key_here")
         self.mock_mode = env_mock or not self.has_real_key
         self.stt_model = os.getenv("SARVAM_STT_MODEL", "saaras:v4").strip()
+        self.use_keyterms = os.getenv("SARVAM_KEYTERMS", "true").strip().lower() in ("1", "true", "yes")
         self.tts_model = os.getenv("SARVAM_TTS_MODEL", "bulbul:v3").strip()
         self.tts_speaker = os.getenv("SARVAM_TTS_SPEAKER", "shubh").strip()
         self.decision_model = os.getenv("SARVAM_DECISION_MODEL", "sarvam-prism").strip()
@@ -129,8 +131,12 @@ class SarvamClient:
         filename: str = "singing.webm",
         content_type: str = "audio/webm",
         language_code: str = "unknown",
+        keyterms: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
-        """Run Saaras v4 in translit mode to get Latin/English letters."""
+        """Run Saaras v4 in translit mode to get Latin/English letters.
+
+        Keyterms nudge it towards those words when the singing is unclear.
+        """
         if self.mock_mode:
             return {
                 "transcript": "",
@@ -147,15 +153,16 @@ class SarvamClient:
             "mode": "translit",
             "language_code": language_code or "unknown",
         }
+        if keyterms and self.use_keyterms and self.stt_model == "saaras:v4":  # the only model that takes them
+            data["keyterms"] = json.dumps([term[:64] for term in keyterms[:MAX_KEYTERMS]], ensure_ascii=False)
         files = {"file": (filename, audio_bytes, content_type or "audio/webm")}
 
         async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.post(
-                f"{SARVAM_BASE}/speech-to-text",
-                headers=self._headers(),
-                data=data,
-                files=files,
-            )
+            url = f"{SARVAM_BASE}/speech-to-text"
+            resp = await client.post(url, headers=self._headers(), data=data, files=files)
+            if resp.status_code in (400, 422) and data.pop("keyterms", None):
+                logger.warning("Saaras refused the keyterms: %s", resp.text[:200])
+                resp = await client.post(url, headers=self._headers(), data=data, files=files)
             resp.raise_for_status()
             payload = resp.json()
 

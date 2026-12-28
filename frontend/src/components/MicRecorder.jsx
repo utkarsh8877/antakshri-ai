@@ -2,6 +2,9 @@ import React, { useEffect, useRef, useState } from "react";
 import { MicIcon, StopIcon } from "./Icons.jsx";
 
 const MAX_SECONDS = 28;
+// Browsers tidy up speech for calls by default, which can cut into held notes. Bulbul is
+// stopped before recording starts, so there is no echo to remove either.
+const FOR_SINGING = { echoCancellation: false, noiseSuppression: false, autoGainControl: true };
 const HEARD = 0.05; // louder than a quiet room
 const SILENT_AFTER = 3000;
 
@@ -67,7 +70,7 @@ export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, i
   async function startRecording() {
     setMicError("");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: FOR_SINGING });
       if (goneRef.current) {
         stream.getTracks().forEach((t) => t.stop());
         return;

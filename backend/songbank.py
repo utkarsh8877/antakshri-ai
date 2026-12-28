@@ -140,6 +140,12 @@ class SongBank:
                     best, best_score = song, score
         return best if best_score >= 0.9 else None
 
+    def titles_for(self, target_sound: Optional[str]) -> List[str]:
+        """Titles that would answer this sound, for Saaras to listen out for."""
+        if not target_sound:
+            return []  # anything goes, so there is nothing to expect
+        return list(dict.fromkeys(s.title for s in self.songs if sounds_match(target_sound, s.first_sound)))
+
     def pick(
         self,
         target_sound: Optional[str],
