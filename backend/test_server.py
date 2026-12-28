@@ -223,6 +223,24 @@ class TestModes(unittest.TestCase):
         self.assertLess(easy + 1, medium)
         self.assertLess(medium + 1, hard)
 
+    def test_easy_bulbul_forgets_and_hard_bulbul_scores_streaks(self) -> None:
+        def ai_turns(level: str, roll: float) -> list:
+            gm = mock_manager()
+            room, _ = gm.create_room("Asha", mode="solo", level=level)
+            replies = []
+            with mock.patch("backend.game.random.random", return_value=roll):
+                for _ in range(3):
+                    room.target_sound, room.current_turn_index = "K", 1
+                    replies.append((run(gm.play_ai_turn(room)), room.target_sound, [p.score for p in room.players]))
+            return replies
+
+        blank, target, scores = ai_turns("easy", 0.0)[0]
+        self.assertEqual((blank["accepted"], blank["gate_failed"], target, scores), (False, "ai_stuck", None, [0, 0]))
+        self.assertIn("any song you like", blank["message"])
+        self.assertEqual([s[1] for _, _, s in ai_turns("easy", 0.99)], [10, 20, 30])
+        self.assertEqual([s[1] for _, _, s in ai_turns("medium", 0.0)], [10, 20, 30])
+        self.assertEqual([s[1] for _, _, s in ai_turns("hard", 0.0)], [10, 25, 40])
+
     def test_levels_change_the_solo_clock_only(self) -> None:
         gm = GameManager(SarvamClient())
         for level, seconds in (("easy", 90), ("medium", 60), ("hard", 40)):

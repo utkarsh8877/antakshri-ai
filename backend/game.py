@@ -25,6 +25,8 @@ AI_AVATAR = "🐦"
 
 TURN_SECONDS = 60
 LEVEL_SECONDS = {"easy": 90, "medium": TURN_SECONDS, "hard": 40}  # solo only
+AI_BLANKS = {"easy": 0.3}  # how often Bulbul can't think of a song, by level
+AI_STREAK_LEVELS = {"hard"}  # where Bulbul earns the streak bonus, as players do
 MIN_RETRY_SECONDS = 10
 RECORDING_GRACE_SECONDS = 40  # a recording can last 30s, plus the upload
 CLIP_SECONDS = 15  # how much of its song the AI plays
@@ -413,14 +415,19 @@ class GameManager:
         try:
             human = room.humans[0]
             sung_in = room.played_songs[-1]["language_code"] if room.played_songs else human.language_code
+            if room.target_sound and random.random() < AI_BLANKS.get(room.level, 0):
+                return self._ai_blank(room, ai)
             song = self.bank.pick(
                 room.target_sound, [sung_in, human.language_code, "hi-IN"], room.played_songs, playable=True,
                 level=room.level,
             )
             if song:
+                ai.streak += 1
+                bonus = STREAK_BONUS if room.level in AI_STREAK_LEVELS and ai.streak >= 2 else 0
                 return await self._accept(
-                    room, ai, song.title, song.title, song.language_code, BASE_POINTS, about=song.about, ai_song=song
+                    room, ai, song.title, song.title, song.language_code, BASE_POINTS + bonus, about=song.about, ai_song=song
                 )
+            ai.streak = 0
             # Beating the AI only counts if the player didn't pass on the same sound.
             beaten = not room.passes_in_a_row
             if beaten:
@@ -436,6 +443,16 @@ class GameManager:
             )
         finally:
             room.busy = False
+
+    def _ai_blank(self, room: Room, ai: Player) -> Dict[str, Any]:
+        """Bulbul had songs left but lets this turn go, so there is no bonus for beating it."""
+        ai.streak = 0
+        missed, room.target_sound = room.target_sound, None
+        room.passes_in_a_row = 0
+        room.advance_turn()
+        return self._result(
+            room, ai, False, f"I can't think of a song for {missed}. Sing any song you like!", gate_failed="ai_stuck",
+        )
 
     # ---------- hints, passing and time ----------
     async def give_hint(self, room: Room, player: Player) -> Dict[str, Any]:
