@@ -64,7 +64,7 @@ class Song:
 
     @property
     def last_sound(self) -> str:
-        return get_last_sound(self.title)[0]
+        return get_last_sound(self.title, self.language_code)[0]
 
     @property
     def about(self) -> str:
@@ -117,7 +117,7 @@ class SongBank:
     def ending(self, song: Song) -> Optional[str]:
         """The last words heard in the song's clip, if another song can follow them."""
         sung = (self.preview(song) or {}).get("sung")
-        sound = get_last_sound(sung or "")[0]
+        sound = get_last_sound(sung or "", song.language_code)[0]
         return sung if sound and any(sounds_match(sound, s.first_sound) for s in self.songs) else None
 
     def find_title(self, title: Optional[str]) -> Optional[Song]:
@@ -213,7 +213,7 @@ class SongBank:
         if level != "medium":
             songs = sorted(
                 songs,
-                key=lambda s: how_hard(get_last_sound(self.ending(s) or s.title)[0]),
+                key=lambda s: how_hard(get_last_sound(self.ending(s) or s.title, s.language_code)[0]),
                 reverse=level == "hard",
             )
             songs = songs[: (len(songs) + 1) // 2]  # half of them, so games don't repeat
