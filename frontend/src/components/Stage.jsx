@@ -169,7 +169,7 @@ export default function Stage({
         )}
       </div>}
 
-      {isMyTurn && <details className="typing" open={isMock}>
+      {isMyTurn && <details className="typing">
         <summary>Can&apos;t sing right now? Type a line</summary>
         <form
           onSubmit={(e) => {
