@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
 from .dedup import normalize_title
-from .phonetics import extract_words, get_first_sound, get_last_sound, how_hard, sounds_match
+from .phonetics import extract_words, get_first_sound, get_first_sounds, get_last_sound, how_hard, sounds_match
 
 SONGS_FILE = Path(__file__).resolve().parent / "songs.txt"
 PREVIEWS_FILE = Path(__file__).resolve().parent / "previews.json"  # made by tools/fetch_previews.py
@@ -151,13 +151,16 @@ class SongBank:
         Only titles on the letter that was heard count, so this never changes who gets buzzed.
         """
         words = extract_words(sung_line)
-        heard, sound = _loose("".join(words)), get_first_sound(sung_line)[0]
+        starts = get_first_sounds(sung_line)
+        # With and without an opening call, since a title may include it: Hey Jude, O Re Piya.
+        lines = {_loose("".join(words[words.index(word):])) for _, word in starts if word in words}
         if len(words) < 2 or max(map(len, words)) < 3:
             return None  # "la la la" is close to Laila O Laila, but it is not singing it
         scores = sorted(
             (
-                (SequenceMatcher(None, heard, _loose("".join(extract_words(s.title)))).ratio(), i)
-                for i, s in enumerate(self.songs) if sounds_match(sound, s.first_sound)
+                (max(SequenceMatcher(None, line, _loose("".join(extract_words(s.title)))).ratio() for line in lines), i)
+                for i, s in enumerate(self.songs)
+                if any(sounds_match(sound, s.first_sound) for sound, _ in starts)
             ),
             reverse=True,
         )
