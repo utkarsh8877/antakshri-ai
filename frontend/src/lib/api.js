@@ -39,9 +39,12 @@ export const markRecording = (code) => request(roomPath(code, "/recording"), { m
 export const submitTextTurn = (code, translit_text, language_code = "unknown") =>
   request(roomPath(code, "/sing-text"), { method: "POST", json: { translit_text, language_code } });
 
-export function submitAudioTurn(code, blob) {
+export const sendReaction = (code, emoji) => request(roomPath(code, "/react"), { method: "POST", json: { emoji } });
+
+export function submitAudioTurn(code, blob, seconds) {
   const form = new FormData();
   // Safari records MP4, other browsers WebM.
   form.append("audio", blob, blob.type.includes("mp4") ? "singing.mp4" : "singing.webm");
+  form.append("seconds", seconds.toFixed(1));
   return request(roomPath(code, "/sing-audio"), { method: "POST", form });
 }

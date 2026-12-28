@@ -1,11 +1,11 @@
 import React from "react";
 import Avatar from "./Avatar.jsx";
 
-export default function Scoreboard({ room, me, performing }) {
+export default function Scoreboard({ room, me, singerId }) {
   return (
     <section className="scores" aria-label="Scores">
       {room.players.map((p) => {
-        const active = !room.winner && (performing ? p.is_ai : p.id === room.current_player_id);
+        const active = !room.winner && p.id === (singerId ?? room.current_player_id);
         const share = Math.min(100, (Math.max(0, p.score) / room.win_score) * 100);
         return (
           <div key={p.id} className={`score ${active ? "score--active" : ""}`}>

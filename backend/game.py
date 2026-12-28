@@ -61,6 +61,7 @@ class Player:
     score: int = 0
     streak: int = 0
     is_ai: bool = False
+    reacted_at: float = 0.0
     # Never included in to_dict(): only the player's own browser gets it.
     token: str = field(default_factory=lambda: secrets.token_urlsafe(16))
 

@@ -21,6 +21,8 @@ Say Riya sings "Kabira" and Simran, who chose Punjabi, is next.
 5. **Bulbul v3** says "Kabira! Hun R ton gaao!" to the room, in Punjabi because Simran is next.
 6. **Mayura v1** translates hints and the "What did they just sing?" card for each player.
 
+In a room, your friends then hear your recording and can send 👏 😂 🔥 ❤️ while it plays. The next player's clock waits until it's over. Recordings are passed on once and not stored by the game. If you're all sitting together, tap "Stop replays" on each phone.
+
 ### The referee isn't an AI
 
 Steps 2 and 3 are ordinary code, in [`phonetics.py`](backend/phonetics.py) and [`dedup.py`](backend/dedup.py). The same line always gets the same ruling, and you can read why.

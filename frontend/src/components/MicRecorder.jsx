@@ -8,7 +8,7 @@ const FOR_SINGING = { echoCancellation: false, noiseSuppression: false, autoGain
 const HEARD = 0.05; // louder than a quiet room
 const SILENT_AFTER = 3000;
 
-export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, isBusy }) {
+export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, isBusy, shared }) {
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [silent, setSilent] = useState(false);
@@ -19,6 +19,7 @@ export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, i
   const dialRef = useRef(null);
   const goneRef = useRef(false);
   const meterRef = useRef(null);
+  const startedRef = useRef(0);
 
   useEffect(() => {
     goneRef.current = false;
@@ -84,14 +85,16 @@ export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, i
       };
 
       recorder.onstop = () => {
+        const seconds = (performance.now() - startedRef.current) / 1000;
         meterRef.current?.();
         stream.getTracks().forEach((t) => t.stop());
         if (goneRef.current) return;
         const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
-        if (blob.size > 0) onAudioReady(blob);
+        if (blob.size > 0) onAudioReady(blob, seconds);
       };
 
       recorder.start();
+      startedRef.current = performance.now();
       startMeter(stream);
       onStart?.();
       setRecording(true);
@@ -143,6 +146,7 @@ export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, i
       </div>
       <strong>{label}</strong>
       {recording && (silent ? <small role="status">I can&apos;t hear you. Is the mic on?</small> : <small>{MAX_SECONDS - elapsed}s left</small>)}
+      {shared && !disabled && !recording && !isBusy && <small>Your friends will hear it</small>}
       {micError && <p role="alert">{micError}</p>}
     </div>
   );

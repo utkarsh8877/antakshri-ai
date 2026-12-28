@@ -6,6 +6,7 @@ import GameOver from "./GameOver.jsx";
 import Handoff from "./Handoff.jsx";
 import HintPanel from "./HintPanel.jsx";
 import MicRecorder from "./MicRecorder.jsx";
+import Replay from "./Replay.jsx";
 import TurnTimer from "./TurnTimer.jsx";
 
 const BUZZED = ["sound_match", "duplicate", "real_song"];
@@ -81,7 +82,23 @@ export default function Stage({
   room, me, performance, feedback, busy, singing, isMock, isMyTurn, aiIsThinking, canPass, copied,
   typedLyric, setTypedLyric,
   onSkipPerformance, onInvite, onRecordStart, onRecordStop, onAudio, onText, onPass, onRestart,
+  onReact, onReplaysOff,
 }) {
+  if (performance?.replay) {
+    return (
+      <main className="stage stage--away">
+        <Replay
+          replay={performance.replay}
+          playing={performance.playing}
+          skipLabel={room.winner ? "Skip to the result" : "Skip"}
+          onSkip={onSkipPerformance}
+          onReact={onReact}
+          onTurnOff={onReplaysOff}
+        />
+      </main>
+    );
+  }
+
   if (performance) {
     return (
       <main className="stage stage--away">
@@ -134,6 +151,7 @@ export default function Stage({
         <MicRecorder
           disabled={!isMyTurn}
           isBusy={busy}
+          shared={room.players.filter((p) => !p.is_ai).length > 1}
           onStart={onRecordStart}
           onStop={onRecordStop}
           onAudioReady={onAudio}

@@ -3,6 +3,7 @@ import ChooseMode from "./components/ChooseMode.jsx";
 import Confetti from "./components/Confetti.jsx";
 import Home from "./components/Home.jsx";
 import PlayerSetup from "./components/PlayerSetup.jsx";
+import { FloatingReactions } from "./components/Replay.jsx";
 import Scoreboard from "./components/Scoreboard.jsx";
 import SongChain from "./components/SongChain.jsx";
 import Stage from "./components/Stage.jsx";
@@ -15,13 +16,15 @@ import {
   markRecording,
   restartGame,
   resumeRoom,
+  sendReaction,
   setToken,
   skipTurn,
   submitAudioTurn,
   submitTextTurn,
 } from "./lib/api.js";
-import { playInOrder, stopAudio, unlockAudio, voice } from "./lib/audio.js";
+import { playInOrder, recording, stopAudio, unlockAudio, voice } from "./lib/audio.js";
 import { invitedCode, sendInvite } from "./lib/invite.js";
+import { replaysOn, saveReplays } from "./lib/replays.js";
 import { clearSession, loadSession, saveSession } from "./lib/session.js";
 import { AVATARS } from "./lib/languages.js";
 import { useScreen } from "./lib/useScreen.js";
@@ -43,7 +46,10 @@ export default function App() {
   const [confettiKey, setConfettiKey] = useState(0);
   const [copied, setCopied] = useState(false);
 
-  // The AI's song while it is being performed: { ...performance, playing }
+  const [reactions, setReactions] = useState([]);
+  const [hearFriends, setHearFriends] = useState(replaysOn);
+
+  // The song on stage: the AI's { ...performance, playing }, or a friend's { replay, playing }
   const [performance, setPerformance] = useState(null);
 
   const [typedLyric, setTypedLyric] = useState("");
@@ -108,6 +114,7 @@ export default function App() {
       ws.onmessage = (event) => {
         const msg = JSON.parse(event.data);
         if (msg.room) setRoom(msg.room);
+        if (msg.type === "reaction") floatReaction(msg);
         if (msg.type === "turn_result") {
           setFeedback(msg);
           const singer = msg.room?.players.find((p) => p.id === msg.player_id);
@@ -142,13 +149,24 @@ export default function App() {
 
   async function perform(msg) {
     const { performance: act, announcement } = msg;
-    setPerformance(act ? { ...act, playing: false } : null);
+    // Not your own singing, and not if this phone has turned replays off.
+    const replay = msg.player_id !== me?.id && replaysOn() && msg.replay && {
+      ...msg.replay,
+      singerId: msg.player_id,
+      name: msg.player_name,
+      avatar: msg.player_avatar,
+      line: msg.song_title || `“${msg.transcript}”`,
+    };
+    const onStart = () => setPerformance((p) => p && { ...p, playing: true });
+    setPerformance(replay ? { replay, playing: false } : act ? { ...act, playing: false } : null);
     const finished = await playInOrder([
+      replay && { src: recording(replay), seconds: replay.seconds + 0.5, onStart },
+      replay && { step: () => setPerformance(null) },
       act && voice(act.intro),
       act?.clip && {
         src: act.clip.url,
         seconds: act.clip_seconds,
-        onStart: () => setPerformance((p) => p && { ...p, playing: true }),
+        onStart,
       },
       voice(announcement),
     ]);
@@ -158,6 +176,18 @@ export default function App() {
   function skipPerformance() {
     stopAudio();
     setPerformance(null);
+  }
+
+  function floatReaction({ emoji, name }) {
+    const id = Math.random();
+    setReactions((all) => [...all.slice(-30), { id, emoji, name, left: 8 + Math.random() * 76 }]);
+    setTimeout(() => setReactions((all) => all.filter((r) => r.id !== id)), 2600);
+  }
+
+  function chooseReplays(on) {
+    saveReplays(on);
+    setHearFriends(on);
+    if (!on) skipPerformance();
   }
 
   function enterRoom(res) {
@@ -231,7 +261,7 @@ export default function App() {
     }
   }
 
-  const handleAudioTurn = (blob) => act(() => submitAudioTurn(room.code, blob));
+  const handleAudioTurn = (blob, seconds) => act(() => submitAudioTurn(room.code, blob, seconds));
   const handleSkip = () => act(() => skipTurn(room.code));
   const handleRestart = () => act(() => restartGame(room.code));
 
@@ -255,6 +285,7 @@ export default function App() {
 
   const isMyTurn = room && me && room.current_player_id === me.id && !room.winner && !performance;
   const aiIsThinking = !performance && room?.players.find((p) => p.id === room.current_player_id)?.is_ai;
+  const singerId = performance && (performance.replay?.singerId ?? room?.players.find((p) => p.is_ai)?.id);
   const isHost = room && me && room.players.find((p) => !p.is_ai)?.id === me.id;
   // The host can also pass for a friend who has gone quiet.
   const canPass = isMyTurn || (isHost && room.mode === "group" && !room.winner && !performance);
@@ -280,6 +311,7 @@ export default function App() {
   return (
     <div className="game">
       <Confetti burstKey={confettiKey} />
+      <FloatingReactions reactions={reactions} />
 
       <header className="game-bar">
         <h1 className="wordmark">Antakshri AI</h1>
@@ -297,7 +329,7 @@ export default function App() {
         </div>
       </header>
 
-      <Scoreboard room={room} me={me} performing={Boolean(performance)} />
+      <Scoreboard room={room} me={me} singerId={singerId} />
 
       <Stage
         {...{ room, me, performance, feedback, busy, singing, isMock, isMyTurn, aiIsThinking, canPass, copied }}
@@ -314,9 +346,15 @@ export default function App() {
         onText={handleTextSubmit}
         onPass={handleSkip}
         onRestart={handleRestart}
+        onReact={(emoji) => sendReaction(room.code, emoji).catch(() => {})}
+        onReplaysOff={() => chooseReplays(false)}
       />
 
-      <SongChain room={room} me={me} />
+      <SongChain
+        {...{ room, me }}
+        replaysOff={room.mode === "group" && !hearFriends}
+        onReplaysOn={() => chooseReplays(true)}
+      />
     </div>
   );
 }

@@ -393,6 +393,18 @@ h1:focus { outline: none; box-shadow: none; }
 .act-actions .btn { box-shadow: none; }
 .act-actions a { padding-block: 10px; color: #fff; font-size: 17px; text-underline-offset: 3px; }
 
+/* A friend's singing */
+.replay .avatar { width: clamp(120px, min(22vw, 26vh), 320px); height: auto; border: 6px solid #fff; }
+.replay h2 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.reactions { display: flex; gap: 10px; }
+.reactions button { width: 58px; height: 58px; padding: 0; border: 0; border-radius: 50%; background: var(--deep); font-size: 28px; line-height: 1; transition: transform 0.12s; }
+.reactions button:active { transform: scale(0.85); }
+.replay-off { min-height: 44px; padding: 0; border: 0; background: none; font-size: 17px; text-decoration: underline; text-underline-offset: 3px; }
+.replays-on { width: 100%; margin-bottom: 14px; }
+.floats { position: fixed; inset: 0; z-index: 9; overflow: hidden; pointer-events: none; }
+.floats span { position: absolute; bottom: 14vh; display: grid; justify-items: center; font-size: 44px; line-height: 1.1; animation: float 2.5s ease-out both; }
+.floats small { padding: 2px 8px; border-radius: 8px; background: rgb(0 0 0 / 0.55); color: #fff; font-size: 14px; font-weight: 700; white-space: nowrap; }
+
 .win { display: grid; justify-items: center; gap: 14px; margin: auto; font-size: 22px; font-weight: 600; }
 .win .avatar { border: 6px solid #fff; width: clamp(96px, 19vh, 220px); height: auto; aspect-ratio: 1; }
 .win h2 { font-size: clamp(56px, min(9vw, 17vh), 170px); font-weight: 800; font-stretch: 76%; line-height: 0.92; overflow-wrap: anywhere; }
@@ -440,6 +452,7 @@ h1:focus { outline: none; box-shadow: none; }
 @keyframes fill { from { transform: scaleX(0); } }
 @keyframes shake { 25% { transform: translateX(-7px); } 75% { transform: translateX(7px); } }
 @keyframes spread { from { mask-position: 0 350%; } }
+@keyframes float { 0% { opacity: 0; transform: scale(0.5); } 12% { opacity: 1; transform: scale(1.15); } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-58vh); } }
 @keyframes fall { to { transform: translateY(105vh) rotate(560deg); opacity: 0; } }
 
 /* Only with a mouse: on a phone, hover stays on after a tap */
@@ -524,7 +537,7 @@ h1:focus { outline: none; box-shadow: none; }
   .controls { gap: 10px; }
   .side-btn { padding-inline: 10px; }
   .act { flex-direction: column; text-align: center; }
-  .act-actions { justify-content: center; }
+  .act-actions, .reactions { justify-content: center; }
 }
 
 /* On the narrowest phones a room's buttons need the space the name takes */
@@ -539,4 +552,5 @@ h1:focus { outline: none; box-shadow: none; }
   .letter-wall span:first-child { color: var(--gold); }
   .confetti-layer { display: none; }
   .act-progress div { animation: none; }
+  .floats span { animation: none; }
 }

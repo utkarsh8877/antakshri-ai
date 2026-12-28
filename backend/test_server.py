@@ -656,6 +656,57 @@ class TestApi(unittest.TestCase):
             self.http.post(f"/api/rooms/{code}/sing-audio", files={"audio": ("a.webm", b"x")}, headers=headers)
         self.assertEqual(heard.call_args.kwargs["keyterms"], main.manager.bank.titles_for("K"))
 
+    def sing(self, code, headers, transcript, seconds="4", kind="audio/webm;codecs=opus", audio=b"la la"):
+        heard = mock.AsyncMock(return_value={"transcript": transcript, "language_code": "hi-IN"})
+        with mock.patch.object(main.sarvam, "transcribe_audio", heard), mock.patch.object(
+            main.hub, "broadcast", mock.AsyncMock()
+        ) as sent:
+            res = self.http.post(
+                f"/api/rooms/{code}/sing-audio", files={"audio": ("a", audio, kind)}, data={"seconds": seconds},
+                headers=headers,
+            ).json()
+        turns = [c.args[1] for c in sent.await_args_list if c.args[1]["type"] == "turn_result"]
+        return res, turns[-1]
+
+    def join(self, code):
+        return {"X-Player-Token": self.http.post(f"/api/rooms/{code}/join", json={"player_name": "B"}).json()["token"]}
+
+    def test_friends_hear_the_singing_and_the_next_player_gets_time_to_listen(self) -> None:
+        code, headers = self.create()
+        friend = self.join(code)
+        res, turn = self.sing(code, headers, "rowdy baby", seconds="12")
+        self.assertTrue(res["accepted"])
+        self.assertNotIn("replay", res)  # the singer's own upload isn't sent back to them
+        self.assertEqual(turn["replay"], {"audio_base64": "bGEgbGE=", "type": "audio/webm", "seconds": 12.0})
+        self.assertAlmostEqual(turn["room"]["seconds_left"], 60 + 12, delta=1)
+        # A line that is buzzed out is heard too.
+        res, turn = self.sing(code, friend, "zindagi")
+        self.assertEqual(res["gate_failed"], "sound_match")
+        self.assertEqual(turn["replay"]["seconds"], 4)
+        self.assertLessEqual(turn["room"]["seconds_left"], 72)
+
+    def test_when_there_is_no_replay(self) -> None:
+        for mode in ("solo", "group"):  # solo, and a room nobody has joined yet
+            code, headers = self.create(mode=mode)
+            self.assertIsNone(self.sing(code, headers, "rowdy baby")[1]["replay"])
+        for bad in ({"transcript": ""}, {"seconds": "0"}, {"seconds": "nan"}, {"seconds": "inf"}, {"kind": "text/html"}):
+            code, headers = self.create()
+            self.join(code)
+            self.assertIsNone(self.sing(code, headers, **{"transcript": "rowdy baby", **bad})[1]["replay"], bad)
+        code, headers = self.create()
+        self.join(code)
+        self.assertEqual(self.sing(code, headers, "rowdy baby", seconds="9999")[1]["replay"]["seconds"], 30)
+
+    def test_reactions_reach_the_room(self) -> None:
+        code, headers = self.create()
+        url = f"/api/rooms/{code}/react"
+        with mock.patch.object(main.hub, "broadcast", mock.AsyncMock()) as sent:
+            self.assertEqual(self.http.post(url, json={"emoji": "🔥"}).status_code, 403)
+            self.assertEqual(self.http.post(url, json={"emoji": "rude words"}, headers=headers).status_code, 422)
+            for _ in range(2):  # the second comes too soon to count
+                self.assertEqual(self.http.post(url, json={"emoji": "🔥"}, headers=headers).status_code, 200)
+        sent.assert_awaited_once_with(code, {"type": "reaction", "emoji": "🔥", "name": "A"})
+
     def test_failed_transcription_is_a_friendly_message(self) -> None:
         code, headers = self.create()
         with mock.patch.object(main.sarvam, "transcribe_audio", side_effect=httpx.ConnectError("down")):
