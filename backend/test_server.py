@@ -437,16 +437,17 @@ class TestSarvamCalls(unittest.TestCase):
         sarvam = self.client(self.chat('{"verdict": "gibberish", "song_title": null, "reason": "Not a song"}'))
         self.assertFalse(run(sarvam.verify_real_song("blorp zindle quax"))["is_real_song"])
 
-    def judges(self, verdict, gibberish):
+    def judges(self, verdict, gibberish, talking=0.0, title=None):
         """105B gives a verdict and Prism a probability, each at its own address."""
         def handler(request):
             if request.url.path == "/v2/systemone":
                 body = json.loads(request.content)
                 self.assertEqual((body["model"], body["state"]), ("sarvam-prism", "kuch ajeeb si line"))
-                return httpx.Response(200, json={"answers": {"gibberish": {"type": "noul", "noul": gibberish}}})
+                return httpx.Response(200, json={"answers": {
+                    "gibberish": {"type": "noul", "noul": gibberish}, "talking": {"type": "noul", "noul": talking}}})
             if verdict is None:
                 return httpx.Response(500)
-            return self.chat(json.dumps({"verdict": verdict}))(request)
+            return self.chat(json.dumps({"verdict": verdict, "song_title": title}))(request)
         return run(self.client(handler).verify_real_song("kuch ajeeb si line"))
 
     def test_prism_decides_what_is_gibberish(self) -> None:
@@ -455,6 +456,20 @@ class TestSarvamCalls(unittest.TestCase):
         self.assertFalse(self.judges("gibberish", 0.95)["is_real_song"])
         self.assertFalse(self.judges("unsure", 0.95)["is_real_song"])
         self.assertTrue(self.judges("real", 0.95)["is_real_song"])
+
+    def test_talking_is_turned_away_unless_the_song_is_known(self) -> None:
+        watching = self.judges("unsure", 0.0, talking=0.99)  # no limit set: it only reports the score
+        self.assertTrue(watching["is_real_song"])
+        self.assertEqual(watching["checks"]["talking"], 0.99)
+        with mock.patch("backend.sarvam_client.TALK_CERTAINTY", 0.9):
+            talk = self.judges("unsure", 0.0, talking=0.95)
+            self.assertFalse(talk["is_real_song"])
+            self.assertIn("talking", talk["reason"])
+            self.assertFalse(self.judges("real", 0.0, talking=0.95)["is_real_song"])  # "real", but can't say which
+            self.assertTrue(self.judges("real", 0.0, talking=0.95, title="Ajeeb Si")["is_real_song"])
+            self.assertTrue(self.judges("unsure", 0.0, talking=0.8)["is_real_song"])
+            with self.assertLogs("antakshri.sarvam", "WARNING"):
+                self.assertFalse(self.judges(None, 0.0, talking=0.95)["is_real_song"])
 
     def test_prism_still_works_when_the_llm_is_down(self) -> None:
         with self.assertLogs("antakshri.sarvam", "WARNING"):

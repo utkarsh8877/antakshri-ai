@@ -5,7 +5,7 @@ Integrates five Sarvam products using a single SARVAM_API_KEY:
 2. Sarvam-105B (/v2)   -> Real-song verifier (NEVER used for letter matching!)
 3. Bulbul (bulbul:v3)  -> Voice host announcing the next sound ("ab N se gaao!")
 4. Mayura (mayura:v1)  -> Hints and song cards in each player's own language
-5. Sarvam Prism        -> How likely a line is gibberish, so real songs aren't rejected
+5. Sarvam Prism        -> How likely a line is gibberish, or just someone talking
 
 Supports MOCK_MODE=true (or missing API key) so the UI & game loop work without
 spending credits.
@@ -35,7 +35,52 @@ except ImportError:  # pragma: no cover
 SARVAM_BASE = "https://api.sarvam.ai"
 MAX_KEYTERMS = 50  # Saaras takes no more, and up to 64 characters each
 GIBBERISH_CERTAINTY = 0.8  # below this, the singer gets the benefit of the doubt
+# From this probability of plain talk, a line is turned away. None: only watch and report the scores.
+TALK_CERTAINTY: Optional[float] = None
 logger = logging.getLogger("antakshri.sarvam")
+
+SUNG_LINE = (
+    "This is a line from a player in a singing game, in an Indian language or English, written in "
+    "Latin letters by speech-to-text. "
+)
+PRISM_QUESTIONS = {
+    "gibberish": {
+        "type": "noul",
+        "instructions": (
+            "This is a line sung in an Indian language or English, written in Latin "
+            "letters by speech-to-text. Is it gibberish?"
+        ),
+        "criteria": {
+            "true": "Keyboard mashing or made-up sounds, with almost no real word in any language.",
+            "false": "It has real words, even if they are misspelt, misheard or in mixed languages.",
+        },
+    },
+    "talking": {
+        "type": "noul",
+        "instructions": SUNG_LINE + "Is the player just talking instead of singing?",
+        "criteria": {
+            "true": (
+                "Everyday talk that no song would contain: errands, food orders, work, school, travel, "
+                "gadgets, appointments, or asking someone nearby for something."
+            ),
+            "false": (
+                "It could be a song title or lyric: love, longing, dance, faith, nature, or a catchy or "
+                "repeated phrase. Many real songs sound like simple questions or chat."
+            ),
+        },
+    },
+    "lyric": {
+        "type": "noul",
+        "instructions": SUNG_LINE + "Could it be the title or a line of a song?",
+    },
+}
+
+TALK = {
+    "is_real_song": False,
+    "song_title": None,
+    "reason": "That sounds like talking. Sing a line from a song!",
+    "source": "prism",
+}
 
 ANNOUNCE_TEMPLATES: Dict[str, str] = {
     "hi-IN": "Ab {letter} se gaao!",
@@ -173,8 +218,8 @@ class SarvamClient:
             "mock": False,
         }
 
-    async def gibberish_probability(self, line: str) -> Optional[float]:
-        """Sarvam Prism's probability that a line has no real words, or None if it can't say."""
+    async def judge_line(self, line: str) -> Dict[str, float]:
+        """Sarvam Prism's probability for each of PRISM_QUESTIONS, or nothing if it can't say."""
         try:
             async with httpx.AsyncClient(timeout=6.0) as client:
                 resp = await client.post(
@@ -183,26 +228,18 @@ class SarvamClient:
                     json={
                         "model": self.decision_model,
                         "state": line,
-                        "questions": {
-                            "gibberish": {
-                                "type": "noul",
-                                "instructions": (
-                                    "This is a line sung in an Indian language or English, written in Latin "
-                                    "letters by speech-to-text. Is it gibberish?"
-                                ),
-                                "criteria": {
-                                    "true": "Keyboard mashing or made-up sounds, with almost no real word in any language.",
-                                    "false": "It has real words, even if they are misspelt, misheard or in mixed languages.",
-                                },
-                            }
-                        },
+                        "questions": PRISM_QUESTIONS,
                     },
                 )
                 resp.raise_for_status()
-                return float(resp.json()["answers"]["gibberish"]["noul"])
+                return {name: float(answer["noul"]) for name, answer in resp.json()["answers"].items()}
         except Exception as exc:
             logger.warning("Prism failed: %s: %s", type(exc).__name__, exc)
-            return None
+            return {}
+
+    @staticmethod
+    def _is_talk(judged: Dict[str, float]) -> bool:
+        return TALK_CERTAINTY is not None and judged.get("talking", 0.0) >= TALK_CERTAINTY
 
     async def verify_real_song(self, translit_text: str, language_code: str = "unknown") -> Dict[str, Any]:
         """Check whether the lyric looks like a real song (NOT letter matching!)."""
@@ -287,8 +324,8 @@ class SarvamClient:
             ],
         }
 
-        # Prism judges gibberish while 105B looks for the song, so the player waits only once.
-        gibberish_check = asyncio.create_task(self.gibberish_probability(cleaned))
+        # Prism judges the line while 105B looks for the song, so the player waits only once.
+        prism = asyncio.create_task(self.judge_line(cleaned))
         try:
             async with httpx.AsyncClient(timeout=20.0) as client:
                 resp = await client.post(
@@ -307,7 +344,9 @@ class SarvamClient:
             verdict = parsed.get("verdict")
             if verdict not in ("real", "unsure", "gibberish"):
                 raise ValueError(f"Unknown verdict {verdict!r}")
-            gibberish = await gibberish_check
+            judged = await prism
+            gibberish = judged.get("gibberish")
+            checks = {"verdict": verdict, "named": parsed.get("song_title"), "by": parsed.get("film_or_artist"), **judged}
             # If Prism is unavailable, 105B's own verdict stands.
             if verdict == "gibberish" and gibberish is not None and gibberish < GIBBERISH_CERTAINTY:
                 verdict = "unsure"
@@ -320,6 +359,9 @@ class SarvamClient:
             if verdict != "real" or not (listed or title_was_sung(title, cleaned)):
                 title = listed = None
             source = parsed.get("film_or_artist")
+            # A title the model knows beats Prism: plenty of real songs sound like chat.
+            if verdict != "gibberish" and not title and self._is_talk(judged):
+                return {**TALK, "language": language_code, "confidence": judged["talking"], "checks": checks}
             about = listed.about if listed else (f"{title}. It comes from: {source}." if title and source else None)
             return {
                 "is_real_song": verdict != "gibberish",
@@ -331,11 +373,15 @@ class SarvamClient:
                 "confidence": float(parsed.get("confidence") or 0.7),
                 "reason": str(parsed.get("reason") or "Checked by Sarvam 105B."),
                 "source": self.chat_model,
+                "checks": checks,
             }
         except Exception as exc:
             # Keep the party moving, but say so: the game gives fewer points for these.
             logger.warning("Song check failed: %s: %s", type(exc).__name__, exc)
-            gibberish = await gibberish_check
+            judged = await prism
+            gibberish = judged.get("gibberish")
+            if self._is_talk(judged):
+                return {**TALK, "language": language_code, "confidence": judged["talking"], "checks": judged}
             return {
                 "is_real_song": gibberish is None or gibberish < GIBBERISH_CERTAINTY,
                 "unverified": True,
@@ -344,6 +390,7 @@ class SarvamClient:
                 "confidence": 0.0,
                 "reason": "That doesn't sound like real words. Try another line!",
                 "source": "fallback",
+                "checks": judged,
             }
 
     async def translate(self, text: str, language_code: str) -> str:

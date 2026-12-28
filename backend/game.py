@@ -292,6 +292,7 @@ class GameManager:
             return self._reject(room, player, "duplicate", reason, **heard)
 
         verdict = await self.sarvam.verify_real_song(cleaned, detected_language)
+        heard["checks"] = verdict.get("checks")  # so the limits can be tuned on real lines
         if not verdict["is_real_song"]:
             return self._reject(
                 room, player, "real_song", verdict.get("reason") or "That doesn't sound like a real song!", **heard
@@ -311,10 +312,11 @@ class GameManager:
             points = BASE_POINTS + (STREAK_BONUS if player.streak >= 2 else 0) - HINT_COST * room.hints_used
         # Trust the title we matched; otherwise the language Saaras detected.
         language = verdict.get("language") or detected_language
-        return await self._accept(
+        result = await self._accept(
             room, player, cleaned, title, language, points, about=verdict.get("about"),
             unverified=bool(verdict.get("unverified")),
         )
+        return {**result, "checks": verdict.get("checks")}
 
     async def _accept(
         self, room: Room, player: Player, line: str, title: Optional[str], language: str, points: int,
