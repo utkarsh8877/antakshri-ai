@@ -62,6 +62,14 @@ class TestSongBank(unittest.TestCase):
         keys = [(s.title.lower(), s.language_code) for s in self.bank.songs]
         self.assertEqual(len(keys), len(set(keys)))
 
+    def test_songs_to_listen_for_all_fit_in_one_request(self) -> None:
+        self.assertEqual(self.bank.titles_for(None), [])
+        self.assertIn("Kabira", self.bank.titles_for("KH"))
+        for sound in SOUND_SCRIPT_HINTS:
+            titles = self.bank.titles_for(sound)
+            self.assertTrue(0 < len(titles) <= sarvam_client.MAX_KEYTERMS, sound)
+            self.assertTrue(all(len(t) <= 64 and sounds_match(sound, get_first_sound(t)[0]) for t in titles))
+
     def test_every_language_can_play(self) -> None:
         self.assertEqual({s.language_code for s in self.bank.songs}, set(sarvam_client.ANNOUNCE_TEMPLATES))
         self.assertEqual(len(sarvam_client.ANNOUNCE_TEMPLATES), 11)  # 10 Indian languages + English
@@ -312,6 +320,36 @@ class TestSarvamCalls(unittest.TestCase):
     def chat(content):
         return lambda _: httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
 
+    def test_saaras_is_told_which_songs_fit(self) -> None:
+        sent = []
+
+        def handler(request):
+            sent.append(request.content.decode("utf-8", "ignore"))
+            return httpx.Response(200, json={"transcript": "Kabira Kabira", "language_code": "hi-IN"})
+
+        sarvam = self.client(handler)
+        heard = run(sarvam.transcribe_audio(b"x", keyterms=[f"Song {i}" for i in range(60)]))
+        self.assertEqual(heard["transcript"], "Kabira Kabira")
+        self.assertIn('name="keyterms"', sent[0])
+        self.assertIn('"Song 49"]', sent[0])  # 50 at most
+        run(sarvam.transcribe_audio(b"x", keyterms=[]))
+        sarvam.use_keyterms = False
+        run(sarvam.transcribe_audio(b"x", keyterms=["Kabira"]))
+        sarvam.use_keyterms, sarvam.stt_model = True, "saaras:v3"
+        run(sarvam.transcribe_audio(b"x", keyterms=["Kabira"]))
+        self.assertFalse(any("keyterms" in body for body in sent[1:]))
+
+    def test_singing_still_works_if_saaras_refuses_the_songs(self) -> None:
+        sent = []
+
+        def handler(request):
+            sent.append(b"keyterms" in request.content)
+            self.assertIn(b"the singing", request.content)
+            return httpx.Response(400 if sent[-1] else 200, json={"transcript": "Kabira"})
+
+        heard = run(self.client(handler).transcribe_audio(b"the singing", keyterms=["Kabira"]))
+        self.assertEqual((heard["transcript"], sent), ("Kabira", [True, False]))
+
     def test_gibberish_is_rejected(self) -> None:
         sarvam = self.client(self.chat('{"verdict": "gibberish", "song_title": null, "reason": "Not a song"}'))
         self.assertFalse(run(sarvam.verify_real_song("blorp zindle quax"))["is_real_song"])
@@ -510,6 +548,14 @@ class TestApi(unittest.TestCase):
             self.assertNotIn("How Every Turn Works", res.text)
             self.assertNotIn("uvicorn[standard]", res.text)
             self.assertNotIn("root:", res.text)
+
+    def test_the_letter_in_play_decides_what_saaras_listens_for(self) -> None:
+        code, headers = self.create()
+        main.manager.get_room(code).target_sound = "K"
+        heard = mock.AsyncMock(return_value={"transcript": "", "language_code": "hi-IN"})
+        with mock.patch.object(main.sarvam, "transcribe_audio", heard):
+            self.http.post(f"/api/rooms/{code}/sing-audio", files={"audio": ("a.webm", b"x")}, headers=headers)
+        self.assertEqual(heard.call_args.kwargs["keyterms"], main.manager.bank.titles_for("K"))
 
     def test_failed_transcription_is_a_friendly_message(self) -> None:
         code, headers = self.create()

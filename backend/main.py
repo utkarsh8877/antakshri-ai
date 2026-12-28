@@ -244,6 +244,7 @@ async def sing_audio(
             filename=audio.filename or "singing.webm",
             content_type=(audio.content_type or "audio/webm").split(";")[0],
             language_code=language_code or "unknown",
+            keyterms=manager.bank.titles_for(room.target_sound),
         )
     except Exception as exc:
         logger.warning("Saaras failed: %s: %s", type(exc).__name__, exc)
