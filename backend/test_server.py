@@ -458,10 +458,11 @@ class TestSarvamCalls(unittest.TestCase):
         self.assertTrue(self.judges("real", 0.95)["is_real_song"])
 
     def test_talking_is_turned_away_unless_the_song_is_known(self) -> None:
-        watching = self.judges("unsure", 0.0, talking=0.99)  # no limit set: it only reports the score
+        with mock.patch("backend.sarvam_client.TALK_CERTAINTY", None):  # no limit: it only reports the score
+            watching = self.judges("unsure", 0.0, talking=0.99)
         self.assertTrue(watching["is_real_song"])
         self.assertEqual(watching["checks"]["talking"], 0.99)
-        with mock.patch("backend.sarvam_client.TALK_CERTAINTY", 0.9):
+        with mock.patch("backend.sarvam_client.TALK_CERTAINTY", 0.85):
             talk = self.judges("unsure", 0.0, talking=0.95)
             self.assertFalse(talk["is_real_song"])
             self.assertIn("talking", talk["reason"])

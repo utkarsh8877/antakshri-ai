@@ -17,7 +17,7 @@ Say Riya sings "Kabira" and Simran, who chose Punjabi, is next.
 1. **Saaras v4** turns the singing into Latin letters, whatever the language: `Kabira Kabira`.
 2. **Python** takes the first and last sounds. It starts with K and ends with R. If the room had been waiting for a different sound, the turn would stop here.
 3. **Python** checks that nobody has already sung it.
-4. The line is looked up in a list of 327 songs. "Kabira" is there, so no model is asked. If it weren't, **Sarvam 105B** would look for the song while **Sarvam Prism** scored how likely the line is to be gibberish.
+4. The line is looked up in a list of 327 songs. "Kabira" is there, so no model is asked. If it weren't, **Sarvam 105B** would look for the song while **Sarvam Prism** scored how likely the line is to be gibberish or just someone talking.
 5. **Bulbul v3** says "Kabira! Hun R ton gaao!" to the room, in Punjabi because Simran is next.
 6. **Mayura v1** translates hints and the "What did they just sing?" card for each player.
 
@@ -31,7 +31,7 @@ Most of the work there is in spelling. "Baby" ends in B, because the Y is only a
 
 The first song check could only answer real or fake. I ran it on 33 studio clips in 11 languages and it called 10 of them fake, Kabira included.
 
-Now it can also say it doesn't know. Those songs are accepted for 5 points instead of 10, and only a line that is almost certainly gibberish gets rejected. On the same 33 clips, wrong rejections went from 10 to 0. (Prism was added after that test.)
+Now it can also say it doesn't know. Those songs are accepted for 5 points instead of 10, and only a line that is almost certainly gibberish or plain talking gets rejected. On the same 33 clips, wrong rejections went from 10 to 0. (Prism was added after that test.)
 
 ## Rules
 
