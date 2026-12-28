@@ -17,6 +17,10 @@ function setDark(dark) {
   }
 }
 
+// The spread animates a picture of the page. On iPhones that picture stops above Safari's toolbar, so
+// what shows through the toolbar would vanish until the end. There, index.css fades the colours instead.
+const IPHONE = window.CSS?.supports("-webkit-touch-callout", "none");
+
 /** Switch theme, spreading the new one down the page. `render` must redraw at once, not later. */
 export function switchTheme(dark, render) {
   if ("spread" in root.dataset) return; // still switching
@@ -25,7 +29,7 @@ export function switchTheme(dark, render) {
     render();
   };
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (!document.startViewTransition || still) {
+  if (!document.startViewTransition || still || IPHONE) {
     apply();
     return;
   }
