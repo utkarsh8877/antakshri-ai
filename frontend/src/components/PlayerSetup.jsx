@@ -59,7 +59,7 @@ export default function PlayerSetup({
               id="stage-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="What should we call you?"
+              placeholder={mode === "join" ? "Nickname" : "What should we call you?"} // the join box is narrow
               autoComplete="nickname"
               maxLength={24}
             />
