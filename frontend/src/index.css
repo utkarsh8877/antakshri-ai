@@ -36,6 +36,19 @@
   color-scheme: dark;
 }
 
+/* On iPhones the colours themselves fade, see lib/theme.js. Browsers can only fade a variable they know is a colour. */
+@property --page { syntax: "<color>"; inherits: true; initial-value: #fff; }
+@property --text { syntax: "<color>"; inherits: true; initial-value: #fff; }
+@property --accent { syntax: "<color>"; inherits: true; initial-value: #fff; }
+@property --hover { syntax: "<color>"; inherits: true; initial-value: #fff; }
+@property --faint { syntax: "<color>"; inherits: true; initial-value: #fff; }
+@property --muted { syntax: "<color>"; inherits: true; initial-value: #fff; }
+@property --line { syntax: "<color>"; inherits: true; initial-value: #fff; }
+@property --tint { syntax: "<color>"; inherits: true; initial-value: #fff; }
+@supports (-webkit-touch-callout: none) {
+  :root { transition: --page 0.5s, --text 0.5s, --accent 0.5s, --hover 0.5s, --faint 0.5s, --muted 0.5s, --line 0.5s, --tint 0.5s; }
+}
+
 * { box-sizing: border-box; min-width: 0; }
 
 html, body, #root { min-height: 100%; }
@@ -141,7 +154,7 @@ h1:focus { outline: none; box-shadow: none; }
 .mode--group { background: var(--blue); color: #fff; }
 .mode--join { background: var(--gold); color: var(--ink); }
 
-.choose { background: var(--page); position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+.choose { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
 .choose-letters {
   position: absolute;
   inset: 62px 0 0;
@@ -226,8 +239,6 @@ h1:focus { outline: none; box-shadow: none; }
 /* Dark mode spreads down the page: the new look sits on top, uncovered by a mask with a soft edge */
 /* Without this the cards animate on their own, and Safari fades them out until the switch ends. */
 [data-spread] .mode { view-transition-name: none !important; }
-/* Behind the phone's clock and toolbar, which the mask doesn't reach. The screens have their own background. */
-[data-spread] body { transition: background-color 1s cubic-bezier(0.37, 0, 0.63, 1); }
 [data-spread]::view-transition-old(root), [data-spread]::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 [data-spread]::view-transition-new(root) {
   mask: linear-gradient(#000 71%, rgb(0 0 0 / 0.85) 78%, rgb(0 0 0 / 0.5) 86%, rgb(0 0 0 / 0.15) 94%, transparent) 0 0 / 100% 140% no-repeat;
@@ -242,7 +253,6 @@ h1:focus { outline: none; box-shadow: none; }
   grid-template-areas: "bar bar" "stage scores" "stage chain";
   height: 100vh;
   height: 100dvh;
-  background: var(--page);
 }
 .game-bar {
   grid-area: bar;
