@@ -3,6 +3,7 @@ import ChooseMode from "./components/ChooseMode.jsx";
 import Confetti from "./components/Confetti.jsx";
 import Home from "./components/Home.jsx";
 import InviteDialog from "./components/Invite.jsx";
+import Lobby from "./components/Lobby.jsx";
 import PlayerSetup from "./components/PlayerSetup.jsx";
 import { FloatingReactions } from "./components/Replay.jsx";
 import Scoreboard from "./components/Scoreboard.jsx";
@@ -20,6 +21,7 @@ import {
   sendReaction,
   setToken,
   skipTurn,
+  startGame,
   submitAudioTurn,
   submitTextTurn,
 } from "./lib/api.js";
@@ -28,6 +30,7 @@ import { invitedCode, sendInvite } from "./lib/invite.js";
 import { replaysOn, saveReplays } from "./lib/replays.js";
 import { clearSession, loadSession, saveSession } from "./lib/session.js";
 import { AVATARS } from "./lib/languages.js";
+import { useCountdown } from "./lib/useCountdown.js";
 import { useScreen } from "./lib/useScreen.js";
 
 export default function App() {
@@ -57,6 +60,8 @@ export default function App() {
   const [typedLyric, setTypedLyric] = useState("");
   const [singing, setSinging] = useState(false);
 
+  const countdown = useCountdown(room?.startsAt); // null until the host starts, 0 once the game is on
+
   // Note when the turn ends as soon as the news arrives, because the clock may only be
   // shown later, after the AI's song.
   function setRoom(next) {
@@ -64,6 +69,7 @@ export default function App() {
       next && {
         ...next,
         endsAt: next.seconds_left == null ? null : Date.now() + next.seconds_left * 1000,
+        startsAt: next.starts_in ? Date.now() + next.starts_in * 1000 : next.starts_in,
       }
     );
   }
@@ -269,6 +275,11 @@ export default function App() {
   const handleSkip = () => act(() => skipTurn(room.code));
   const handleRestart = () => act(() => restartGame(room.code));
 
+  function handleStart() {
+    setFeedback(null);
+    act(() => startGame(room.code));
+  }
+
   async function handleTextSubmit(textOverride, lang) {
     const text = (textOverride ?? typedLyric).trim();
     if (!text) return;
@@ -290,7 +301,8 @@ export default function App() {
   const isMyTurn = room && me && room.current_player_id === me.id && !room.winner && !performance;
   const aiIsThinking = !performance && room?.players.find((p) => p.id === room.current_player_id)?.is_ai;
   const singerId = performance && (performance.replay?.singerId ?? room?.players.find((p) => p.is_ai)?.id);
-  const isHost = room && me && room.players.find((p) => !p.is_ai)?.id === me.id;
+  const host = room?.players.find((p) => !p.is_ai);
+  const isHost = Boolean(me) && host?.id === me.id;
   // The host can also pass for a friend who has gone quiet.
   const canPass = isMyTurn || (isHost && room.mode === "group" && !room.winner && !performance);
   const isMock = health?.sarvam?.mock_mode ?? false;
@@ -334,26 +346,35 @@ export default function App() {
         </div>
       </header>
 
-      <Scoreboard room={room} me={me} singerId={singerId} />
+      <Scoreboard room={room} me={me} singerId={singerId} hostId={countdown === 0 ? null : host.id} />
 
-      <Stage
-        {...{ room, me, performance, feedback, busy, singing, isMock, isMyTurn, aiIsThinking, canPass, copied }}
-        {...{ typedLyric, setTypedLyric }}
-        onSkipPerformance={skipPerformance}
-        onInvite={invite}
-        onRecordStart={() => {
-          stopAudio(); // so the mic never hears Bulbul
-          setSinging(true);
-          return markRecording(room.code).catch(() => {}); // done once every phone is told to go quiet
-        }}
-        onRecordStop={() => setSinging(false)}
-        onAudio={handleAudioTurn}
-        onText={handleTextSubmit}
-        onPass={handleSkip}
-        onRestart={handleRestart}
-        onReact={(emoji) => sendReaction(room.code, emoji).catch(() => {})}
-        onReplaysOff={() => chooseReplays(false)}
-      />
+      {countdown !== 0 ? (
+        <Lobby
+          {...{ room, host, isHost, busy, copied }}
+          count={countdown}
+          error={feedback?.message}
+          onInvite={invite}
+          onStart={handleStart}
+        />
+      ) : (
+        <Stage
+          {...{ room, me, performance, feedback, busy, singing, isMock, isMyTurn, aiIsThinking, canPass }}
+          {...{ typedLyric, setTypedLyric }}
+          onSkipPerformance={skipPerformance}
+          onRecordStart={() => {
+            stopAudio(); // so the mic never hears Bulbul
+            setSinging(true);
+            return markRecording(room.code).catch(() => {}); // done once every phone is told to go quiet
+          }}
+          onRecordStop={() => setSinging(false)}
+          onAudio={handleAudioTurn}
+          onText={handleTextSubmit}
+          onPass={handleSkip}
+          onRestart={handleRestart}
+          onReact={(emoji) => sendReaction(room.code, emoji).catch(() => {})}
+          onReplaysOff={() => chooseReplays(false)}
+        />
+      )}
 
       <SongChain
         {...{ room, me }}

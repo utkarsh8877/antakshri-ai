@@ -22,6 +22,7 @@ import base64
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -65,6 +66,12 @@ def http_json(method: str, url: str, payload: Optional[Dict[str, Any]] = None, h
     req = urllib.request.Request(url, data=body, headers=req_headers, method=method)
     with urllib.request.urlopen(req, timeout=45) as resp:
         return json.loads(resp.read().decode("utf-8"))
+
+
+def start_room(base_url: str, code: str, host_token: str) -> None:
+    """Nobody can sing until the host has started the room and the countdown is over."""
+    http_json("POST", f"{base_url}/api/rooms/{code}/start", headers={"X-Player-Token": host_token})
+    time.sleep(3.2)
 
 
 def upload_audio(url: str, audio_path: Path, player_token: str, language_code: str = "unknown") -> Dict[str, Any]:
@@ -168,6 +175,7 @@ def main() -> int:
         {"player_name": "Rina-Bot", "language_code": "bn-IN"},
     )
     tokens["p2"] = p2_res["token"]
+    start_room(base_url, room_code, tokens["p1"])
     print(f"  Room: {room_code} (Harpreet-Bot [pa-IN] vs Rina-Bot [bn-IN])\n")
 
     # Step 3: Upload each real .wav clip and assert outcomes

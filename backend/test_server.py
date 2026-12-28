@@ -668,8 +668,10 @@ class TestApi(unittest.TestCase):
         self.http = ctx.__enter__()
         self.addCleanup(ctx.__exit__, None, None, None)
 
-    def create(self, **extra):
+    def create(self, waiting=False, **extra):
         res = self.http.post("/api/rooms", json={"host_name": "A", **extra}).json()
+        if not waiting:
+            main.manager.get_room(res["room"]["code"]).starts_at = 0.0  # the countdown is long over
         return res["room"]["code"], {"X-Player-Token": res["token"]}
 
     def test_tokens_are_private_and_required(self) -> None:
@@ -701,6 +703,43 @@ class TestApi(unittest.TestCase):
             self.http.post(f"/api/rooms/{code}/recording", headers=friend)  # not their turn: nobody goes quiet
             self.http.post(f"/api/rooms/{code}/recording", headers=headers)  # even the opening song, which has no clock
             self.assertEqual(phone.receive_json()["type"], "singing")
+
+    def test_only_the_host_starts_a_room_and_nobody_sings_before_that(self) -> None:
+        code, host = self.create(waiting=True)
+        friend = self.join(code)
+        room = main.manager.get_room(code)
+
+        def post(action, headers, **kw):
+            return self.http.post(f"/api/rooms/{code}/{action}", headers=headers, **kw).status_code
+
+        def all_refused():
+            self.assertEqual(post("sing-text", host, json={"translit_text": "rowdy baby"}), 409)
+            self.assertEqual(post("sing-audio", host, files={"audio": ("a.webm", b"x")}), 409)
+            self.assertEqual([post("recording", host), post("hint", host, json={}), post("skip", host)], [409] * 3)
+
+        all_refused()
+        self.assertEqual(post("start", friend), 403)
+        with self.http.websocket_connect(f"/ws/{code}") as phone:
+            self.assertIsNone(phone.receive_json()["room"]["starts_in"])
+            self.assertEqual(post("start", host), 200)
+            self.assertAlmostEqual(phone.receive_json()["room"]["starts_in"], 3, delta=0.5)
+        all_refused()  # still counting down
+        began = room.starts_at
+        self.assertEqual(post("start", host), 200)
+        self.assertEqual(room.starts_at, began)  # a second tap doesn't begin it again
+        room.starts_at = 0.0
+        self.assertEqual(self.http.get(f"/api/rooms/{code}").json()["room"]["starts_in"], 0)
+        self.assertEqual(post("sing-text", host, json={"translit_text": "rowdy baby"}), 200)
+
+    def test_the_next_player_can_start_if_the_host_leaves(self) -> None:
+        code, host = self.create(waiting=True)
+        friend = self.join(code)
+        self.http.post(f"/api/rooms/{code}/leave", headers=host)
+        self.assertEqual(self.http.post(f"/api/rooms/{code}/start", headers=friend).status_code, 200)
+
+    def test_solo_has_nobody_to_wait_for(self) -> None:
+        code, _ = self.create(waiting=True, mode="solo")
+        self.assertEqual(self.http.get(f"/api/rooms/{code}").json()["room"]["starts_in"], 0)
 
     def test_unknown_level_is_refused(self) -> None:
         res = self.http.post("/api/rooms", json={"host_name": "A", "mode": "solo", "level": "brutal"})

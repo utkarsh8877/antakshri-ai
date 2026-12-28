@@ -8,7 +8,7 @@ Antakshari is the game Indian families play on long journeys: you sing a song, a
 
 *One room, three phones. Riya sang "Kabira", so Simran needs a song that starts with R. Each player sees the letter in their own script.*
 
-Create a room and send the invite link to up to nine friends, or play solo against Bulbul, who answers with a clip of a real song.
+Create a room and send the invite link to up to nine friends. When you tap Start, every screen counts 3, 2, 1 together. Or play solo against Bulbul, who answers with a clip of a real song.
 
 ## What happens when you sing
 
