@@ -64,7 +64,10 @@ export default function App() {
   useEffect(() => setLobbyError(""), [screen]);
 
   // A game starts at the top, even if the phone's keyboard had pushed the page up.
-  useEffect(() => window.scrollTo(0, 0), [room?.code]);
+  // The braces matter: Chrome's scrollTo returns a promise, which React would call as a cleanup.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [room?.code]);
 
   useEffect(() => {
     getHealth()
