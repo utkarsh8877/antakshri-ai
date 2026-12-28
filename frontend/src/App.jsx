@@ -63,6 +63,9 @@ export default function App() {
   // An error belongs to the screen it happened on.
   useEffect(() => setLobbyError(""), [screen]);
 
+  // A game starts at the top, even if the phone's keyboard had pushed the page up.
+  useEffect(() => window.scrollTo(0, 0), [room?.code]);
+
   useEffect(() => {
     getHealth()
       .then((data) => setHealth(data))

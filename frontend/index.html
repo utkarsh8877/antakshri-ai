@@ -10,7 +10,10 @@
     <script>
       // Before the page is drawn, so dark mode never starts with a white flash. See lib/theme.js.
       try {
-        if (localStorage.getItem("antakshri-theme") === "dark") document.documentElement.dataset.theme = "dark";
+        if (localStorage.getItem("antakshri-theme") === "dark") {
+          document.documentElement.dataset.theme = "dark";
+          document.querySelector('meta[name="theme-color"]').content = "#180812";
+        }
       } catch {}
     </script>
     <title>Antakshri AI — Multilingual Music Party</title>

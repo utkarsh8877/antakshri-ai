@@ -1,12 +1,15 @@
 // Light unless the player picks dark. index.html applies a saved choice before the page is drawn.
 const KEY = "antakshri-theme";
 const root = document.documentElement;
+// The phone's status bar. Same colours as index.html, and --page in index.css.
+const BAR = { light: "#d3125a", dark: "#180812" };
 
 export const isDark = () => root.dataset.theme === "dark";
 
 function setDark(dark) {
   if (dark) root.dataset.theme = "dark";
   else delete root.dataset.theme;
+  document.querySelector('meta[name="theme-color"]').content = dark ? BAR.dark : BAR.light;
   try {
     localStorage.setItem(KEY, dark ? "dark" : "light");
   } catch {
