@@ -263,7 +263,7 @@ class GameManager:
     ) -> Dict[str, Any]:
         cleaned = (translit_text or "").strip()[:500]
         first_sound, first_word = first_sound_for(room.target_sound, cleaned)
-        last_sound, last_word = get_last_sound(cleaned)
+        last_sound, last_word = get_last_sound(cleaned, detected_language)
         heard = {
             "transcript": cleaned,
             "first_word": first_word,
@@ -321,7 +321,7 @@ class GameManager:
         first_sound, first_word = first_sound_for(room.target_sound, line)
         # What was sung last counts, not the title. The AI's clip has its own last words.
         sung = (self.bank.ending(ai_song) if ai_song else None) or line
-        last_sound, last_word = get_last_sound(sung)
+        last_sound, last_word = get_last_sound(sung, language)
         player.score += points
         room.played_songs.append({
             "id": _gen_id(),

@@ -38,6 +38,25 @@ class TestSounds(unittest.TestCase):
         for word, sound in cases.items():
             self.assertEqual(get_last_sound(word)[0], sound, word)
 
+    def test_nasal_endings_are_not_an_n(self) -> None:
+        cases = {"aankhen": "KH", "baatein": "T", "raaton": "T", "khushiyan": "Y", "kahan": "H", "hoon": "H", "main": "M",
+                 "kyun": "Y", "nahin": "H", "nahi": "H", "saanson": "S", "lagaun": "G", "kaun": "N", "gaon": "V", "chhaon": "V",
+                 # A real N
+                 "jaan": "N", "dhadkan": "N", "sukoon": "N", "chain": "N", "din": "N", "Pathaan": "N", "moon": "N",
+                 "person": "N", "station": "N", "heaven": "N", "cartoon": "N"}
+        for word, sound in cases.items():
+            self.assertEqual(get_last_sound(word)[0], sound, word)
+        for word, language, sound in (("vandhein", "ta-IN", "N"), ("kashbon", "bn-IN", "N"), ("main", "en-IN", "N"), ("main", "hi-IN", "M")):
+            self.assertEqual(get_last_sound(word, language)[0], sound, word)
+
+    def test_english_spelling_is_heard_not_read(self) -> None:
+        for word, sound in {"dance": "S", "change": "J", "bridge": "J", "enough": "F", "climb": "M", "aayenge": "G", "lage": "G"}.items():
+            self.assertEqual(get_last_sound(word)[0], sound, word)
+        for word, sound in {"know": "N", "write": "R", "who": "H", "city": "S", "christmas": "K", "gentleman": "J",
+                            "chand": "CH", "call": "K", "geet": "G", "why": "V"}.items():
+            self.assertEqual(get_first_sound(word)[0], sound, word)
+        self.assertEqual([s for s, _ in get_first_sounds("One Love")], ["O", "V"])
+
     def test_an_opening_call_leaves_the_song_its_own_letter(self) -> None:
         for line, sounds in {
             "Aa kesariya tera ishq hai": "A K", "O o jaane jaana": "O J", "Hey jaana": "H J", "Arre deewano": "A D",

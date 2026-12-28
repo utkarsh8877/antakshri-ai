@@ -198,10 +198,64 @@ def _last_sound_token(letters: str) -> str:
     return trimmed[-1]
 
 
+# Hindi and Punjabi words often end in a nasal vowel, which Latin letters write as an N:
+# aankhen is आँखें and ends on KH, but jaan is जान and does end on N. Endings that are almost
+# always nasal are matched by shape, and the rest are listed.
+NASAL_SHAPE = re.compile(r"\w{2,}ein|\w+iya+n|\w+iyon|\w{3,}aun|\w{3,}(?<!o)on")
+NASAL_WORDS = set(
+    # me, is/are, no, where, here, there, yes, why, thus
+    "mein main hain nahin kahan kahaan yahan yahaan wahan wahaan vahan vahaan jahan jahaan kahin yahin wahin vahin "
+    "haan tun kyun kyon kyoon yun yoon "
+    # I am, I do, I say ...
+    "hoon loon doon dun lun karoon karun kahoon kahun rahoon rahun jaoon jaaoon jaun jaaun aaoon aaun sunoon sunun "
+    "dekhoon dekhun chahoon chahun chaahoon chaahun bolun likhun marun jiyun bhulun maanun rakhun pukarun sochun milun "
+    # plurals and verbs spelt -en, and Punjabi plurals in -aan
+    "aankhen ankhen baaten raaten yaaden saansen nazren raahen palken dhadkanen mohabbaten hawayen ummeeden "
+    "tumhen hamen humen unhen inhen jinhen karen chalen milen kahen rahen dekhen "
+    "saanson raataan akhaan ankhaan yaadaan baahaan gallaan saahaan".split()
+)
+# English words, and a few others, that have the shape but a real N.
+REAL_N = re.compile(
+    r"\w*([ts]ion|llion|shion|pion|nion|gion|son|tton|ston)|protein|therein|wherein|stein|einstein|london|melon|lemon|salon|"
+    r"common|iron|crayon|dragon|weapon|horizon|carbon|ribbon|bacon|python|marathon|pardon|abandon|canon|upon|pokemon|"
+    r"gaon|paon|cha+on|chha+on"  # these end on a V: see SPOKEN_END
+)
+# Tamil vandhein, Bengali kashbon and English main have a real N.
+NOT_NASAL_LANGUAGES = {"en-IN", "ta-IN", "te-IN", "kn-IN", "ml-IN", "bn-IN", "od-IN"}
+
+
+def _drop_nasal(word: str, language: Optional[str]) -> str:
+    if language in NOT_NASAL_LANGUAGES:
+        return word
+    nasal = word in NASAL_WORDS or (NASAL_SHAPE.fullmatch(word) and not REAL_N.fullmatch(word))
+    return word[:-1] if nasal else word
+
+
+# English spellings that don't sound the way they look.
+SPOKEN_START = [
+    (re.compile(r"^kn"), "n"), (re.compile(r"^wr"), "r"), (re.compile(r"^who"), "ho"), (re.compile(r"^chr"), "kr"),
+    (re.compile(r"^c(?=[eiy])"), "s"), (re.compile(r"^g(?=entle|eneral|eneration|enius|eorge|iant|ym|ypsy)"), "j"),
+]
+SPOKEN_END = [
+    (re.compile(r"ce$"), "se"), (re.compile(r"dge$"), "j"), (re.compile(r"(?<=[iou])mb$"), "m"),
+    (re.compile(r"^(change|strange|orange|challenge|page|stage|message|village|image|college|marriage)$"), "j"),
+    (re.compile(r"^(gaon|paon|chh?a+on)$"), "v"),  # गाँव, पाँव, छाँव
+    (re.compile(r"^(enough|rough|tough|laugh|cough)$"), "f"),
+]
+
+
+def _respell(word: str, rules: List[Tuple["re.Pattern[str]", str]]) -> str:
+    for pattern, spoken in rules:
+        word = pattern.sub(spoken, word)
+    return word
+
+
 def _sound_from_word(word: str, from_end: bool) -> str:
     letters = re.sub(r"[^a-z]", "", word.lower())
     if not letters:
         return ""
+    if not from_end:
+        letters = _respell(letters, SPOKEN_START)
     letters = re.sub(r"c*ch+", "ch", letters)  # achha, bachcha -> ach-a
 
     if from_end:
@@ -239,7 +293,10 @@ def get_first_sounds(translit_text: str) -> List[Tuple[str, str]]:
         starts = [opening] + [w for w in words if not OPENING_CALL.fullmatch(w)][:1]
     else:
         starts = [words[0]]
-    return [(_sound_from_word(w, from_end=False), w) for w in starts]
+    sounds = [(_sound_from_word(w, from_end=False), w) for w in starts]
+    if starts[0] in ("one", "once"):
+        sounds.append(("V", starts[0]))  # written with an O, sung with a W
+    return sounds
 
 
 def first_sound_for(target_sound: Optional[str], translit_text: str) -> Tuple[str, str]:
@@ -249,12 +306,16 @@ def first_sound_for(target_sound: Optional[str], translit_text: str) -> Tuple[st
     return (fits or starts or [("", "")])[0]
 
 
-def get_last_sound(translit_text: str) -> Tuple[str, str]:
-    """Return (sound_code, last_word) from transliterated text."""
+def get_last_sound(translit_text: str, language: Optional[str] = None) -> Tuple[str, str]:
+    """Return (sound_code, last_word) from transliterated text.
+
+    The language, if known, settles endings that sound different from one to another.
+    """
     words = extract_words(translit_text)
     if not words:
         return "", ""
-    heard = SILENT_ENDING.sub("o", words[-1].lower())
+    heard = _respell(_drop_nasal(words[-1].lower(), language), SPOKEN_END)
+    heard = SILENT_ENDING.sub("o", heard)
     return _sound_from_word(heard, from_end=True), words[-1]
 
 
