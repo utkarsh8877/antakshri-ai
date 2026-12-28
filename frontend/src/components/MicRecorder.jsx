@@ -7,9 +7,11 @@ const MAX_SECONDS = 28;
 const FOR_SINGING = { echoCancellation: false, noiseSuppression: false, autoGainControl: true };
 const HEARD = 0.05; // louder than a quiet room
 const SILENT_AFTER = 3000;
+const HUSH_WAIT = 700; // on a slow connection, record anyway
 
 export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, isBusy, shared }) {
   const [recording, setRecording] = useState(false);
+  const [starting, setStarting] = useState(false); // the other phones are going quiet
   const [elapsed, setElapsed] = useState(0);
   const [silent, setSilent] = useState(false);
   const [micError, setMicError] = useState("");
@@ -70,11 +72,21 @@ export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, i
 
   async function startRecording() {
     setMicError("");
+    setStarting(true);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: FOR_SINGING });
       if (goneRef.current) {
         stream.getTracks().forEach((t) => t.stop());
         return;
+      }
+      const hushed = onStart?.();
+      if (shared) {
+        await Promise.race([hushed, new Promise((resolve) => setTimeout(resolve, HUSH_WAIT))]);
+        if (goneRef.current) {
+          stream.getTracks().forEach((t) => t.stop());
+          onStop?.();
+          return;
+        }
       }
       const recorder = new MediaRecorder(stream);
       chunksRef.current = [];
@@ -96,7 +108,6 @@ export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, i
       recorder.start();
       startedRef.current = performance.now();
       startMeter(stream);
-      onStart?.();
       setRecording(true);
       setElapsed(0);
       timerRef.current = setInterval(() => {
@@ -109,7 +120,10 @@ export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, i
         });
       }, 1000);
     } catch {
+      onStop?.();
       setMicError("The mic is blocked. Allow it in your browser, or type a line below.");
+    } finally {
+      setStarting(false);
     }
   }
 
@@ -123,12 +137,12 @@ export default function MicRecorder({ disabled, onStart, onStop, onAudioReady, i
   }
 
   function toggle() {
-    if (isBusy) return;
+    if (isBusy || starting) return;
     if (recording) stopRecording(); // even if the turn has just ended
     else if (!disabled) startRecording();
   }
 
-  const label = isBusy ? "Checking your song" : recording ? "Tap to finish" : disabled ? "Wait for your turn" : "Tap to sing";
+  const label = isBusy ? "Checking your song" : recording ? "Tap to finish" : starting ? "Get ready" : disabled ? "Wait for your turn" : "Tap to sing";
   return (
     <div className="mic">
       <div className="mic-dial" ref={dialRef}>

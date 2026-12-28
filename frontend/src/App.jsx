@@ -116,6 +116,7 @@ export default function App() {
       ws.onmessage = (event) => {
         const msg = JSON.parse(event.data);
         if (msg.room) setRoom(msg.room);
+        if (msg.type === "singing") skipPerformance(); // or the singer's mic hears this phone
         if (msg.type === "reaction") floatReaction(msg);
         if (msg.type === "turn_result") {
           setFeedback(msg);
@@ -343,7 +344,7 @@ export default function App() {
         onRecordStart={() => {
           stopAudio(); // so the mic never hears Bulbul
           setSinging(true);
-          markRecording(room.code).catch(() => {});
+          return markRecording(room.code).catch(() => {}); // done once every phone is told to go quiet
         }}
         onRecordStop={() => setSinging(false)}
         onAudio={handleAudioTurn}

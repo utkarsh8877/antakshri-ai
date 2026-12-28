@@ -229,7 +229,9 @@ async def sing_text(
 async def recording(room_code: str, x_player_token: Optional[str] = Header(None)) -> Dict[str, Any]:
     room, player = need_player(room_code, x_player_token)
     manager.recording(room, player)
-    await send_room(room)
+    if room.current_player is player:
+        # Every other phone must go quiet too, or the singer's mic hears Bulbul or the last song from it.
+        await hub.broadcast(room.code, {"type": "singing", "room": room.to_dict()})
     return {"ok": True}
 
 
