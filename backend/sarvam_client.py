@@ -36,7 +36,9 @@ SARVAM_BASE = "https://api.sarvam.ai"
 MAX_KEYTERMS = 50  # Saaras takes no more, and up to 64 characters each
 GIBBERISH_CERTAINTY = 0.8  # below this, the singer gets the benefit of the doubt
 # From this probability of plain talk, a line is turned away. None: only watch and report the scores.
-TALK_CERTAINTY: Optional[float] = None
+# Measured on 195 lines: 0.85 stops 18 of 40 lines of talk and 3 of 155 songs. At 0.65 it is 29 and
+# 16, because misheard songs often look like talk.
+TALK_CERTAINTY: Optional[float] = 0.85
 logger = logging.getLogger("antakshri.sarvam")
 
 SUNG_LINE = (
