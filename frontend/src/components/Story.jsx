@@ -25,12 +25,17 @@ const CHAIN = [
   ["hi", "क", "Kun Faya Ku", "n", "Hindi", "N"],
 ];
 
-/** Below the poster: what the name means, a game in six languages, and the letter it leaves you. */
+const STEP = 0.9; // seconds for the gold to pass from one song to the next
+
+/** Below the poster: what the name means, then a game in six languages that ends with you. */
 export default function Story({ onPlay }) {
   return (
     <>
       <section className="names" id="story">
-        <h2 tabIndex={-1}>Anta is the end. Akshar is a letter.</h2>
+        <div className="story-lead">
+          <h2 tabIndex={-1}>Anta is the end. Akshar is a letter.</h2>
+          <p>However you write it, it ends on an R. So the next person sings a song that starts with one.</p>
+        </div>
         <ul>
           {NAMES.map(([lang, start, end, label]) => (
             <li key={lang}>
@@ -42,35 +47,32 @@ export default function Story({ onPlay }) {
             </li>
           ))}
         </ul>
-        <p>However you write it, it ends on an R. So the next person sings a song that starts with one.</p>
       </section>
 
       <section className="links">
-        <div className="links-lead">
-          <h2>Six songs, six languages, one game.</h2>
+        <div className="story-lead">
+          <h2>Six songs, six languages, then you.</h2>
           <p>The last consonant decides, not the vowel after it. That&apos;s why Rowdy Baby hands over a B.</p>
         </div>
         <ol>
-          {CHAIN.map(([lang, letter, start, end, label, next]) => (
+          {CHAIN.map(([lang, letter, start, end, label, next], i) => (
             <li key={start}>
-              <span className="links-letter" lang={lang} aria-hidden="true">{letter}</span>
+              <span className="links-letter" lang={lang} aria-hidden="true" style={{ animationDelay: `${i * STEP}s` }}>
+                {letter}
+              </span>
               <div>
                 <strong>
                   {start}
-                  <b>{end}</b>
+                  <b style={{ animationDelay: `${(i + 0.5) * STEP}s` }}>{end}</b>
                 </strong>
                 <small>{label}, ends on {next}</small>
               </div>
             </li>
           ))}
         </ol>
-      </section>
-
-      <section className="your-turn">
-        <span className="your-turn-letter" aria-hidden="true">N</span>
-        <div>
+        <div className="links-you">
+          <span className="links-letter" aria-hidden="true">N</span>
           <h2>Your turn. Sing something with N.</h2>
-          <p>10 points a song, and the first to 60 wins. Play Bulbul, our AI, or send friends a link.</p>
           <button type="button" className="btn btn--gold" onClick={onPlay}>
             Play antakshri
           </button>
