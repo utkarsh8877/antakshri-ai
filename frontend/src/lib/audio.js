@@ -2,6 +2,7 @@
 // runs on the tap that enters a room and the same element is reused after that.
 const player = new Audio();
 let run = 0;
+let finish = null; // ends the sound that is playing now
 
 const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
 
@@ -13,17 +14,23 @@ export function unlockAudio() {
 export function stopAudio() {
   run += 1;
   player.pause();
+  finish?.();
 }
 
 export const voice = (speech) =>
   speech?.audio_base64 ? { src: `data:audio/wav;base64,${speech.audio_base64}` } : null;
 
+export const recording = (replay) => `data:${replay.type};base64,${replay.audio_base64}`;
+
 function playOne({ src, seconds, onStart }, isCurrent) {
   return new Promise((resolve) => {
     let fade;
     let timeout = setTimeout(done, 8000); // the sound never started
+    finish = done;
 
     function done() {
+      if (finish !== done) return; // a newer sound has the player
+      finish = null;
       clearTimeout(timeout);
       clearInterval(fade);
       player.onplaying = player.onended = player.onerror = player.onpause = null;
@@ -60,7 +67,8 @@ export async function playInOrder(sounds) {
   const isCurrent = () => mine === run;
   for (const sound of sounds.filter(Boolean)) {
     if (!isCurrent()) return false;
-    await playOne(sound, isCurrent);
+    if (sound.step) sound.step(); // something to do between two sounds
+    else await playOne(sound, isCurrent);
   }
   return isCurrent();
 }

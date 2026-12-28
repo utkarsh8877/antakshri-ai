@@ -32,16 +32,20 @@ export const joinRoom = (code, body) => request(roomPath(code, "/join"), { metho
 export const resumeRoom = (code) => request(roomPath(code));
 export const leaveRoom = (code) => request(roomPath(code, "/leave"), { method: "POST" });
 export const skipTurn = (code) => request(roomPath(code, "/skip"), { method: "POST" });
-export const getHint = (code) => request(roomPath(code, "/hint"), { method: "POST" });
+// "next" pays for the next hint, "another" changes the song, "show" repeats what is already paid for.
+export const getHint = (code, action) => request(roomPath(code, "/hint"), { method: "POST", json: { action } });
 export const restartGame = (code) => request(roomPath(code, "/restart"), { method: "POST" });
 export const markRecording = (code) => request(roomPath(code, "/recording"), { method: "POST" });
 
 export const submitTextTurn = (code, translit_text, language_code = "unknown") =>
   request(roomPath(code, "/sing-text"), { method: "POST", json: { translit_text, language_code } });
 
-export function submitAudioTurn(code, blob) {
+export const sendReaction = (code, emoji) => request(roomPath(code, "/react"), { method: "POST", json: { emoji } });
+
+export function submitAudioTurn(code, blob, seconds) {
   const form = new FormData();
   // Safari records MP4, other browsers WebM.
   form.append("audio", blob, blob.type.includes("mp4") ? "singing.mp4" : "singing.webm");
+  form.append("seconds", seconds.toFixed(1));
   return request(roomPath(code, "/sing-audio"), { method: "POST", form });
 }

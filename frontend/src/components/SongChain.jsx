@@ -1,12 +1,17 @@
 import React from "react";
 
 /** Every song so far. Each one starts with the sound the one below it ended on. */
-export default function SongChain({ room, me }) {
+export default function SongChain({ room, me, replaysOff, onReplaysOn }) {
   const songs = [...room.played_songs].reverse();
   const about = songs[0]?.about;
   const card = about?.[me?.language_code] || about?.["en-IN"];
   return (
     <aside className="chain">
+      {replaysOff && (
+        <button type="button" className="code-btn replays-on" onClick={onReplaysOn}>
+          Friends&apos; singing is off. Turn it on
+        </button>
+      )}
       {card && (
         <div className="about">
           <h2>What did they just sing?</h2>

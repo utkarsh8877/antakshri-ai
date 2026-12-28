@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from backend import main, sarvam_client
 from backend.dedup import find_duplicate_song
-from backend.game import CLIP_SECONDS, MAX_HINTS, WIN_SCORE, GameManager
+from backend.game import CLIP_LOADING_SECONDS, CLIP_SECONDS, WIN_SCORE, GameManager
 from backend.phonetics import SOUND_SCRIPT_HINTS, first_sound_for, get_first_sound, get_first_sounds, get_last_sound, how_hard, sounds_match
 from backend.sarvam_client import SarvamClient
 from backend.songbank import SongBank, song_key, title_was_sung
@@ -308,13 +308,73 @@ class TestModes(unittest.TestCase):
         room, p1 = gm.create_room("A", "ta-IN")
         _, p2 = gm.join_room(room.code, "B", "pa-IN")
         run(gm.process_turn(room, p1, "rowdy baby"))
-        self.assertFalse(run(gm.give_hint(room, p1))["ok"])
-        for level in range(1, MAX_HINTS + 1):
-            self.assertEqual(run(gm.give_hint(room, p2))["level"], level)
-        self.assertFalse(run(gm.give_hint(room, p2))["ok"])
+        self.assertFalse(gm.give_hint(room, p1)["ok"])
+        cover, clip, title = (gm.give_hint(room, p2) for _ in range(3))
+        self.assertEqual([c["next"] for c in (cover, clip, title)], ["clip", "title", None])
+        self.assertFalse(gm.give_hint(room, p2)["ok"])
         self.assertEqual(room.hint_song.language_code, "pa-IN")
-        run(gm.process_turn(room, p2, room.hint_song.title))
+        run(gm.process_turn(room, p2, title["title"]))
         self.assertEqual(p2.score, 4)
+
+    def test_each_hint_holds_only_what_was_paid_for(self) -> None:
+        gm = mock_manager()
+        room, me = gm.create_room("A")
+        gm.bank.pick = lambda *a, **k: next(s for s in gm.bank.songs if s.title == "Chaiyya Chaiyya")
+        cover, clip, title = (gm.give_hint(room, me) for _ in range(3))
+        self.assertEqual((cover["blanks"], cover["source"]), ("C______ C______", "Dil Se"))
+        self.assertTrue(cover["artwork"])
+        self.assertNotIn("Chaiyya", json.dumps(cover))
+        self.assertIsNone(cover["clip"])
+        self.assertTrue(clip["play"] and clip["clip"]["url"])
+        self.assertNotIn("Chaiyya", json.dumps(clip))
+        self.assertEqual(title["title"], "Chaiyya Chaiyya")
+        self.assertFalse(title["play"])
+
+    def test_a_title_song_does_not_name_its_film_early(self) -> None:
+        gm = mock_manager()
+        room, me = gm.create_room("A")
+        gm.bank.pick = lambda *a, **k: next(s for s in gm.bank.songs if s.title == "Kal Ho Naa Ho")
+        cover, _, title = (gm.give_hint(room, me) for _ in range(3))
+        self.assertEqual((cover["source"], cover["artwork"]), (None, None))
+        self.assertEqual(title["source"], "Kal Ho Naa Ho")
+        self.assertTrue(title["artwork"])
+
+    def test_a_song_without_a_clip_skips_that_hint(self) -> None:
+        gm = mock_manager()
+        gm.bank.previews = {}
+        room, me = gm.create_room("A")
+        self.assertEqual([gm.give_hint(room, me)["next"] for _ in range(2)], ["title", None])
+        self.assertFalse(gm.give_hint(room, me)["ok"])
+        self.assertEqual(room.hints_used, 2)
+
+    def test_changing_the_hint_song_is_free_once_a_turn(self) -> None:
+        gm = mock_manager()
+        room, me = gm.create_room("A")
+        self.assertFalse(gm.give_hint(room, me, "another")["ok"])
+        gm.give_hint(room, me)
+        first = room.hint_song
+        self.assertFalse(gm.give_hint(room, me, "another")["can_swap"])
+        self.assertNotEqual(room.hint_song, first)
+        self.assertEqual(room.hints_used, 1)
+        self.assertFalse(gm.give_hint(room, me, "another")["ok"])
+        self.assertTrue(gm.give_hint(room, me, "show")["ok"])
+        self.assertEqual(room.hints_used, 1)
+        room.start_turn()
+        self.assertFalse(gm.give_hint(room, me, "show")["ok"])
+
+    def test_listening_to_a_hint_does_not_use_up_the_clock(self) -> None:
+        gm = mock_manager()
+        room, p1 = gm.create_room("A")
+        _, p2 = gm.join_room(room.code, "B")
+        run(gm.process_turn(room, p1, "rowdy baby"))
+        start = room.turn_deadline
+        gm.give_hint(room, p2)
+        self.assertEqual(room.turn_deadline, start)
+        clip = gm.give_hint(room, p2)["clip"]
+        self.assertAlmostEqual(room.turn_deadline, start + clip["seconds"] + CLIP_LOADING_SECONDS)
+        gm.give_hint(room, p2, "show")
+        gm.give_hint(room, p2)
+        self.assertAlmostEqual(room.turn_deadline, start + clip["seconds"] + CLIP_LOADING_SECONDS)
 
     def test_everyone_passing_frees_the_sound(self) -> None:
         gm = mock_manager()
@@ -641,6 +701,10 @@ class TestApi(unittest.TestCase):
         code, _ = self.create(mode="solo")
         self.assertEqual(self.http.post(f"/api/rooms/{code}/join", json={"player_name": "B"}).status_code, 409)
 
+    def test_the_page_answers_link_previews(self) -> None:
+        self.assertNotEqual(self.http.head("/").status_code, 405)
+        self.assertEqual(self.http.head("/api/nothing").status_code, 404)
+
     def test_files_outside_the_site_are_not_served(self) -> None:
         for path in ("..%2f..%2fREADME.md", "..%2f..%2fbackend%2frequirements.txt", "%2fetc%2fpasswd"):
             res = self.http.get(f"/{path}")
@@ -655,6 +719,57 @@ class TestApi(unittest.TestCase):
         with mock.patch.object(main.sarvam, "transcribe_audio", heard):
             self.http.post(f"/api/rooms/{code}/sing-audio", files={"audio": ("a.webm", b"x")}, headers=headers)
         self.assertEqual(heard.call_args.kwargs["keyterms"], main.manager.bank.titles_for("K"))
+
+    def sing(self, code, headers, transcript, seconds="4", kind="audio/webm;codecs=opus", audio=b"la la"):
+        heard = mock.AsyncMock(return_value={"transcript": transcript, "language_code": "hi-IN"})
+        with mock.patch.object(main.sarvam, "transcribe_audio", heard), mock.patch.object(
+            main.hub, "broadcast", mock.AsyncMock()
+        ) as sent:
+            res = self.http.post(
+                f"/api/rooms/{code}/sing-audio", files={"audio": ("a", audio, kind)}, data={"seconds": seconds},
+                headers=headers,
+            ).json()
+        turns = [c.args[1] for c in sent.await_args_list if c.args[1]["type"] == "turn_result"]
+        return res, turns[-1]
+
+    def join(self, code):
+        return {"X-Player-Token": self.http.post(f"/api/rooms/{code}/join", json={"player_name": "B"}).json()["token"]}
+
+    def test_friends_hear_the_singing_and_the_next_player_gets_time_to_listen(self) -> None:
+        code, headers = self.create()
+        friend = self.join(code)
+        res, turn = self.sing(code, headers, "rowdy baby", seconds="12")
+        self.assertTrue(res["accepted"])
+        self.assertNotIn("replay", res)  # the singer's own upload isn't sent back to them
+        self.assertEqual(turn["replay"], {"audio_base64": "bGEgbGE=", "type": "audio/webm", "seconds": 12.0})
+        self.assertAlmostEqual(turn["room"]["seconds_left"], 60 + 12, delta=1)
+        # A line that is buzzed out is heard too.
+        res, turn = self.sing(code, friend, "zindagi")
+        self.assertEqual(res["gate_failed"], "sound_match")
+        self.assertEqual(turn["replay"]["seconds"], 4)
+        self.assertLessEqual(turn["room"]["seconds_left"], 72)
+
+    def test_when_there_is_no_replay(self) -> None:
+        for mode in ("solo", "group"):  # solo, and a room nobody has joined yet
+            code, headers = self.create(mode=mode)
+            self.assertIsNone(self.sing(code, headers, "rowdy baby")[1]["replay"])
+        for bad in ({"transcript": ""}, {"seconds": "0"}, {"seconds": "nan"}, {"seconds": "inf"}, {"kind": "text/html"}):
+            code, headers = self.create()
+            self.join(code)
+            self.assertIsNone(self.sing(code, headers, **{"transcript": "rowdy baby", **bad})[1]["replay"], bad)
+        code, headers = self.create()
+        self.join(code)
+        self.assertEqual(self.sing(code, headers, "rowdy baby", seconds="9999")[1]["replay"]["seconds"], 30)
+
+    def test_reactions_reach_the_room(self) -> None:
+        code, headers = self.create()
+        url = f"/api/rooms/{code}/react"
+        with mock.patch.object(main.hub, "broadcast", mock.AsyncMock()) as sent:
+            self.assertEqual(self.http.post(url, json={"emoji": "🔥"}).status_code, 403)
+            self.assertEqual(self.http.post(url, json={"emoji": "rude words"}, headers=headers).status_code, 422)
+            for _ in range(2):  # the second comes too soon to count
+                self.assertEqual(self.http.post(url, json={"emoji": "🔥"}, headers=headers).status_code, 200)
+        sent.assert_awaited_once_with(code, {"type": "reaction", "emoji": "🔥", "name": "A"})
 
     def test_failed_transcription_is_a_friendly_message(self) -> None:
         code, headers = self.create()

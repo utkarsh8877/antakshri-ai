@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, AsyncIterator, Dict, List, Optional, Set, Tuple
+from typing import Any, AsyncIterator, Dict, List, Literal, Optional, Set, Tuple
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
@@ -17,6 +19,10 @@ from .sarvam_client import LANGUAGE_LABELS, SarvamClient
 
 logger = logging.getLogger("antakshri")
 MAX_AUDIO_BYTES = 5 * 1024 * 1024
+MAX_REPLAY_SECONDS = 30
+REPLAY_TYPES = {"audio/webm", "audio/mp4", "audio/ogg"}
+REACTIONS = {"👏", "😂", "🔥", "❤️"}
+REACTION_GAP_SECONDS = 0.15  # per player, so nobody can flood the room
 AI_THINKING_SECONDS = 1.5
 SEND_SECONDS = 15  # a phone that takes longer is dropped, and reconnects by itself
 
@@ -79,9 +85,9 @@ async def send_room(room: Room) -> None:
     await hub.broadcast(room.code, {"type": "room_update", "room": room.to_dict()})
 
 
-async def publish(room: Room, result: Dict[str, Any]) -> None:
+async def publish(room: Room, result: Dict[str, Any], replay: Optional[Dict[str, Any]] = None) -> None:
     """Tell everyone about a turn, then start whatever follows from it."""
-    await hub.broadcast(room.code, {"type": "turn_result", **result})
+    await hub.broadcast(room.code, {"type": "turn_result", **result, "replay": replay})
     if result.get("song_id"):
         run_later(fill_song_card(room, result["song_id"]))
     if room.current_player and room.current_player.is_ai and not room.winner_id:
@@ -135,6 +141,14 @@ class JoinRoomRequest(BaseModel):
     player_name: str
     language_code: str = "hi-IN"
     avatar: Optional[str] = None
+
+
+class ReactionRequest(BaseModel):
+    emoji: str
+
+
+class HintRequest(BaseModel):
+    action: Literal["next", "another", "show"] = "next"
 
 
 class SingTextRequest(BaseModel):
@@ -223,6 +237,7 @@ async def recording(room_code: str, x_player_token: Optional[str] = Header(None)
 async def sing_audio(
     room_code: str,
     language_code: str = Form("unknown"),
+    seconds: float = Form(0),
     audio: UploadFile = File(...),
     x_player_token: Optional[str] = Header(None),
 ) -> Dict[str, Any]:
@@ -237,12 +252,13 @@ async def sing_audio(
     if len(audio_bytes) > MAX_AUDIO_BYTES:
         return failed("That recording is too big. Sing one short line.")
 
+    content_type = (audio.content_type or "audio/webm").split(";")[0]
     room.busy = True  # stops the clock while Saaras listens
     try:
         stt = await sarvam.transcribe_audio(
             audio_bytes=audio_bytes,
             filename=audio.filename or "singing.webm",
-            content_type=(audio.content_type or "audio/webm").split(";")[0],
+            content_type=content_type,
             language_code=language_code or "unknown",
             keyterms=manager.bank.titles_for(room.target_sound),
         )
@@ -256,20 +272,51 @@ async def sing_audio(
     if stt.get("error") and not stt.get("transcript"):
         return failed(stt["error"])
     result = await manager.process_turn(room, player, stt.get("transcript", ""), stt.get("language_code", language_code))
-    await publish_turn(room, result)
+    replay = make_replay(room, result, audio_bytes, content_type, seconds)
+    if replay and result["accepted"] and room.turn_deadline:
+        room.turn_deadline += replay["seconds"]  # the next player listens first
+        result["room"] = room.to_dict()
+    await publish_turn(room, result, replay)
     return result
 
 
-async def publish_turn(room: Room, result: Dict[str, Any]) -> None:
+def make_replay(
+    room: Room, result: Dict[str, Any], audio: bytes, content_type: str, seconds: float
+) -> Optional[Dict[str, Any]]:
+    """The singing itself, for friends to hear. It is sent once and never stored."""
+    if len(room.humans) < 2 or content_type not in REPLAY_TYPES or not 0 < seconds < float("inf"):
+        return None
+    if not result["accepted"] and result.get("gate_failed") not in ("sound_match", "duplicate", "real_song"):
+        return None  # no words were heard, or it wasn't a turn at all
+    return {
+        "audio_base64": base64.b64encode(audio).decode(),
+        "type": content_type,
+        "seconds": round(min(seconds, MAX_REPLAY_SECONDS), 1),
+    }
+
+
+async def publish_turn(room: Room, result: Dict[str, Any], replay: Optional[Dict[str, Any]] = None) -> None:
     # Someone tapping out of turn is their own problem, not news for the room.
     if result.get("gate_failed") not in ("turn", "busy", "finished"):
-        await publish(room, result)
+        await publish(room, result, replay)
+
+
+@app.post("/api/rooms/{room_code}/react")
+async def react(room_code: str, body: ReactionRequest, x_player_token: Optional[str] = Header(None)) -> Dict[str, Any]:
+    room, player = need_player(room_code, x_player_token)
+    if body.emoji not in REACTIONS:
+        raise HTTPException(status_code=422, detail="Pick one of the reactions on screen.")
+    now = time.monotonic()
+    if now - player.reacted_at >= REACTION_GAP_SECONDS:
+        player.reacted_at = now
+        await hub.broadcast(room.code, {"type": "reaction", "emoji": body.emoji, "name": player.name})
+    return {"ok": True}
 
 
 @app.post("/api/rooms/{room_code}/hint")
-async def hint(room_code: str, x_player_token: Optional[str] = Header(None)) -> Dict[str, Any]:
+async def hint(room_code: str, body: HintRequest, x_player_token: Optional[str] = Header(None)) -> Dict[str, Any]:
     room, player = need_player(room_code, x_player_token)
-    result = await manager.give_hint(room, player)
+    result = manager.give_hint(room, player, body.action)
     await send_room(room)
     return result
 
@@ -320,7 +367,7 @@ if (FRONTEND_DIST / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="assets")
 
 
-@app.get("/{full_path:path}")
+@app.api_route("/{full_path:path}", methods=["GET", "HEAD"])  # some link previews ask with HEAD first
 def serve_spa(full_path: str) -> Any:
     if full_path.startswith(("api/", "ws/")):
         raise HTTPException(status_code=404, detail="Not found")

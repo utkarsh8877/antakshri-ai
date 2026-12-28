@@ -38,7 +38,8 @@ ROOM_TTL_SECONDS = 3 * 60 * 60
 BASE_POINTS = 10
 STREAK_BONUS = 5
 HINT_COST = 2
-MAX_HINTS = 3
+HINT_STEPS = ("cover", "clip", "title")  # what each hint shows, in order
+CLIP_LOADING_SECONDS = 2
 UNVERIFIED_POINTS = 5
 BEAT_AI_BONUS = 20
 
@@ -61,6 +62,7 @@ class Player:
     score: int = 0
     streak: int = 0
     is_ai: bool = False
+    reacted_at: float = 0.0
     # Never included in to_dict(): only the player's own browser gets it.
     token: str = field(default_factory=lambda: secrets.token_urlsafe(16))
 
@@ -91,6 +93,7 @@ class Room:
     turn_deadline: Optional[float] = None
     hints_used: int = 0
     hint_song: Optional[Song] = None
+    hint_swapped: Optional[Song] = None  # the song the player asked to change, once a turn
     seconds_kept: Optional[float] = None  # what was left on the clock when the player began singing
     passes_in_a_row: int = 0
     winner_id: Optional[str] = None
@@ -126,7 +129,7 @@ class Room:
     def start_turn(self) -> None:
         """Reset everything that belongs to a single turn."""
         self.hints_used = 0
-        self.hint_song = None
+        self.hint_song = self.hint_swapped = None
         self.seconds_kept = None
         player = self.current_player
         # The opening song is untimed so that friends have time to join.
@@ -160,7 +163,6 @@ class Room:
             "turn_seconds": LEVEL_SECONDS[self.level],
             "singing": self.seconds_kept is not None,
             "hints_used": self.hints_used,
-            "max_hints": MAX_HINTS,
             "win_score": WIN_SCORE,
             "winner": winner.to_dict() if winner else None,
         }
@@ -457,19 +459,65 @@ class GameManager:
         )
 
     # ---------- hints, passing and time ----------
-    async def give_hint(self, room: Room, player: Player) -> Dict[str, Any]:
+    def give_hint(self, room: Room, player: Player, action: str = "next") -> Dict[str, Any]:
+        """Help the player remember one song: its cover, then a clip of it, then its title.
+
+        "next" pays for the next step. "another" changes the song for free, once a turn, and keeps
+        the steps already paid for. "show" repeats the card, for a page that was refreshed.
+        """
         if room.current_player is not player or room.winner_id:
             return {"ok": False, "message": "Hints are for the player on the mic."}
-        if room.hints_used >= MAX_HINTS:
-            return {"ok": False, "message": "No hints left for this turn."}
-        if not room.hint_song:
-            room.hint_song = self.bank.pick(room.target_sound, [player.language_code, "hi-IN"], room.played_songs)
-        if not room.hint_song:
-            return {"ok": False, "message": "No hint for this sound. You can pass."}
-        room.hints_used += 1
-        level = room.hints_used
-        text = await self.sarvam.translate(room.hint_song.hint(level), player.language_code)
-        return {"ok": True, "level": level, "text": text, "cost": HINT_COST, "round": room.round_number}
+        if room.busy:
+            return {"ok": False, "message": "Still checking your song, one second!"}
+        if action == "next":
+            if room.hint_song and not self._hint_card(room)["next"]:
+                return {"ok": False, "message": "No hints left for this turn."}
+            room.hint_song = room.hint_song or self._pick_hint(room, player)
+            if not room.hint_song:
+                return {"ok": False, "message": "No hint for this sound. You can pass."}
+            room.hints_used += 1
+        elif not room.hint_song:
+            return {"ok": False, "message": "Ask for a hint first."}
+        elif action == "another":
+            if room.hint_swapped:
+                return {"ok": False, "message": "You can change the song once a turn."}
+            song = self._pick_hint(room, player)
+            if not song:
+                return {"ok": False, "message": "That's the only song I have for this sound."}
+            room.hint_swapped, room.hint_song = room.hint_song, song
+        card = self._hint_card(room)
+        new_clip = card["clip"] and (action == "another" or card["next"] == "title" and action == "next")
+        if new_clip and room.turn_deadline and room.seconds_kept is None:
+            room.turn_deadline += card["clip"]["seconds"] + CLIP_LOADING_SECONDS  # listening is free
+        return {"ok": True, "play": bool(new_clip), **card}
+
+    def _pick_hint(self, room: Room, player: Player) -> Optional[Song]:
+        seen = [{"song_title": room.hint_song.title}] if room.hint_song else []
+        return self.bank.pick(
+            room.target_sound, [player.language_code, "hi-IN"], room.played_songs + seen, playable=True
+        )
+
+    def _hint_card(self, room: Room) -> Dict[str, Any]:
+        """Only what has been paid for, so the page never holds an answer it isn't showing."""
+        song = room.hint_song
+        preview = self.bank.preview(song)
+        steps = [step for step in HINT_STEPS if preview or step != "clip"]
+        shown = steps[:room.hints_used]
+        told = "title" in shown
+        hidden = song.is_title_song and not told
+        return {
+            "blanks": song.blanks,
+            "title": song.title if told else None,
+            "source": None if hidden else song.source,
+            "year": song.year,
+            "language_label": song.language,
+            # A film's cover has its name on it, so a title song's cover has to wait.
+            "artwork": preview["artwork"] if preview and not hidden else None,
+            "clip": {"url": preview["url"], "seconds": preview["seconds"]} if "clip" in shown else None,
+            "link": preview["link"] if preview and told else None,
+            "next": steps[len(shown)] if len(shown) < len(steps) else None,
+            "can_swap": room.hint_swapped is None,
+        }
 
     def recording(self, room: Room, player: Player) -> None:
         """Pause the clock while the player sings. The recording itself has a time limit."""

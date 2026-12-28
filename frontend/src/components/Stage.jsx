@@ -1,11 +1,13 @@
-import React from "react";
+import React, { useState } from "react";
 import { DEMO_CLIPS } from "../lib/languages.js";
 import AiPerformance from "./AiPerformance.jsx";
 import Avatar from "./Avatar.jsx";
 import GameOver from "./GameOver.jsx";
 import Handoff from "./Handoff.jsx";
 import HintPanel from "./HintPanel.jsx";
+import { RoomQr } from "./Invite.jsx";
 import MicRecorder from "./MicRecorder.jsx";
+import Replay from "./Replay.jsx";
 import TurnTimer from "./TurnTimer.jsx";
 
 const BUZZED = ["sound_match", "duplicate", "real_song"];
@@ -13,14 +15,18 @@ const BUZZED = ["sound_match", "duplicate", "real_song"];
 function Target({ room, me, feedback, onInvite, copied }) {
   const sound = room.target_sound;
   if (!sound) {
-    const alone = room.mode === "group" && room.players.length === 1;
-    return alone ? (
+    // The QR code stays until the first song, so a whole group can scan it one after another.
+    const gathering = room.mode === "group" && room.total_songs === 0;
+    return gathering ? (
       <div className="target">
-        <p>Invite your friends to this room</p>
-        <button type="button" className="big-code" onClick={onInvite}>
-          {room.code}
-          <small>{copied ? "Link copied" : "Tap to send the link"}</small>
-        </button>
+        <p>{room.players.length === 1 ? "Friends can scan this to join" : "Start with any song. Friends can still scan in."}</p>
+        <div className="gather">
+          <RoomQr code={room.code} />
+          <button type="button" className="big-code" onClick={onInvite}>
+            {room.code}
+            <small>{copied ? "Link copied" : "Tap to send the link"}</small>
+          </button>
+        </div>
       </div>
     ) : (
       <div className="target">
@@ -63,7 +69,7 @@ function Feedback({ feedback, byAi }) {
   const ends = feedback.next_sound || feedback.heard_last_sound;
   const language = feedback.language_label === "Auto" ? "" : ` ${feedback.language_label}`;
   return (
-    <div className={`feedback ${buzzed ? "feedback--buzz" : ""}`} role="status">
+    <div className={`feedback ${buzzed ? "feedback--buzz" : feedback.accepted ? "feedback--old" : ""}`} role="status">
       <p>
         {buzzed && <strong>Buzz! </strong>}
         {buzzed ? feedback.message.replace(/^Nope! /, "") : feedback.message}
@@ -81,7 +87,25 @@ export default function Stage({
   room, me, performance, feedback, busy, singing, isMock, isMyTurn, aiIsThinking, canPass, copied,
   typedLyric, setTypedLyric,
   onSkipPerformance, onInvite, onRecordStart, onRecordStop, onAudio, onText, onPass, onRestart,
+  onReact, onReplaysOff,
 }) {
+  const [listening, setListening] = useState(false);
+
+  if (performance?.replay) {
+    return (
+      <main className="stage stage--away">
+        <Replay
+          replay={performance.replay}
+          playing={performance.playing}
+          skipLabel={room.winner ? "Skip to the result" : "Skip"}
+          onSkip={onSkipPerformance}
+          onReact={onReact}
+          onTurnOff={onReplaysOff}
+        />
+      </main>
+    );
+  }
+
   if (performance) {
     return (
       <main className="stage stage--away">
@@ -108,8 +132,8 @@ export default function Stage({
     <main className={`stage ${isMyTurn ? "stage--mine" : "stage--away"}`}>
       <div className="stage-top">
         <h2>{turn}</h2>
-        {/* The clock is paused while someone sings, and while their song is checked. */}
-        {!singing && !busy && !room.singing && <TurnTimer room={room} />}
+        {/* The clock is paused while someone sings, while their song is checked, and during a hint. */}
+        {!singing && !busy && !room.singing && !listening && <TurnTimer room={room} />}
       </div>
 
       <Target {...{ room, me, feedback, onInvite, copied }} />
@@ -130,10 +154,11 @@ export default function Stage({
           <span /><span /><span />
         </div>
       ) : <div className="controls">
-        {isMyTurn && <HintPanel room={room} disabled={busy || singing} />}
+        {isMyTurn && <HintPanel room={room} disabled={busy || singing} onListening={setListening} />}
         <MicRecorder
           disabled={!isMyTurn}
           isBusy={busy}
+          shared={room.players.filter((p) => !p.is_ai).length > 1}
           onStart={onRecordStart}
           onStop={onRecordStop}
           onAudioReady={onAudio}
@@ -146,7 +171,7 @@ export default function Stage({
         )}
       </div>}
 
-      {isMyTurn && <details className="typing" open={isMock}>
+      {isMyTurn && <details className="typing">
         <summary>Can&apos;t sing right now? Type a line</summary>
         <form
           onSubmit={(e) => {
