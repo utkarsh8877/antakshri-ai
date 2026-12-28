@@ -7,6 +7,12 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/png" href="/icons/icon-192.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <script>
+      // Before the page is drawn, so dark mode never starts with a white flash. See lib/theme.js.
+      try {
+        if (localStorage.getItem("antakshri-theme") === "dark") document.documentElement.dataset.theme = "dark";
+      } catch {}
+    </script>
     <title>Antakshri AI — Multilingual Music Party</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

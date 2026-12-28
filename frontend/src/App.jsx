@@ -6,6 +6,7 @@ import PlayerSetup from "./components/PlayerSetup.jsx";
 import Scoreboard from "./components/Scoreboard.jsx";
 import SongChain from "./components/SongChain.jsx";
 import Stage from "./components/Stage.jsx";
+import ThemeButton from "./components/ThemeButton.jsx";
 import {
   createRoom,
   getHealth,
@@ -278,6 +279,7 @@ export default function App() {
         <h1 className="wordmark">Antakshri AI</h1>
         {isMock && <span className="demo-note">Demo mode</span>}
         <div className="game-bar-actions">
+          <ThemeButton />
           {room.mode === "group" && (
             <button type="button" className="code-btn" onClick={invite}>
               {copied ? "Link copied" : <>Invite <b>{room.code}</b></>}
