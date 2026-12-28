@@ -172,6 +172,13 @@ def need_player(room_code: str, token: Optional[str]) -> Tuple[Room, Player]:
     return room, player
 
 
+def need_started(room_code: str, token: Optional[str]) -> Tuple[Room, Player]:
+    room, player = need_player(room_code, token)
+    if not room.started:
+        raise HTTPException(status_code=409, detail="The game hasn't started yet.")
+    return room, player
+
+
 def joined(room: Room, player: Player) -> Dict[str, Any]:
     return {"room": room.to_dict(), "player": player.to_dict(), "token": player.token}
 
@@ -207,6 +214,16 @@ async def join_room(room_code: str, body: JoinRoomRequest) -> Dict[str, Any]:
     return joined(room, player)
 
 
+@app.post("/api/rooms/{room_code}/start")
+async def start_game(room_code: str, x_player_token: Optional[str] = Header(None)) -> Dict[str, Any]:
+    room, player = need_player(room_code, x_player_token)
+    if room.humans[0] is not player:
+        raise HTTPException(status_code=403, detail="Only the host can start the game.")
+    manager.start(room)
+    await send_room(room)
+    return {"ok": True}
+
+
 @app.post("/api/rooms/{room_code}/leave")
 async def leave_room(room_code: str, x_player_token: Optional[str] = Header(None)) -> Dict[str, Any]:
     room, player = need_player(room_code, x_player_token)
@@ -219,7 +236,7 @@ async def leave_room(room_code: str, x_player_token: Optional[str] = Header(None
 async def sing_text(
     room_code: str, body: SingTextRequest, x_player_token: Optional[str] = Header(None)
 ) -> Dict[str, Any]:
-    room, player = need_player(room_code, x_player_token)
+    room, player = need_started(room_code, x_player_token)
     result = await manager.process_turn(room, player, body.translit_text, body.language_code)
     await publish_turn(room, result)
     return result
@@ -227,7 +244,7 @@ async def sing_text(
 
 @app.post("/api/rooms/{room_code}/recording")
 async def recording(room_code: str, x_player_token: Optional[str] = Header(None)) -> Dict[str, Any]:
-    room, player = need_player(room_code, x_player_token)
+    room, player = need_started(room_code, x_player_token)
     manager.recording(room, player)
     if room.current_player is player:
         # Every other phone must go quiet too, or the singer's mic hears Bulbul or the last song from it.
@@ -243,7 +260,7 @@ async def sing_audio(
     audio: UploadFile = File(...),
     x_player_token: Optional[str] = Header(None),
 ) -> Dict[str, Any]:
-    room, player = need_player(room_code, x_player_token)
+    room, player = need_started(room_code, x_player_token)
 
     def failed(message: str) -> Dict[str, Any]:
         return {"accepted": False, "gate_failed": "audio", "message": message, "room": room.to_dict()}
@@ -317,7 +334,7 @@ async def react(room_code: str, body: ReactionRequest, x_player_token: Optional[
 
 @app.post("/api/rooms/{room_code}/hint")
 async def hint(room_code: str, body: HintRequest, x_player_token: Optional[str] = Header(None)) -> Dict[str, Any]:
-    room, player = need_player(room_code, x_player_token)
+    room, player = need_started(room_code, x_player_token)
     result = manager.give_hint(room, player, body.action)
     await send_room(room)
     return result
@@ -325,7 +342,7 @@ async def hint(room_code: str, body: HintRequest, x_player_token: Optional[str] 
 
 @app.post("/api/rooms/{room_code}/skip")
 async def skip_turn(room_code: str, x_player_token: Optional[str] = Header(None)) -> Dict[str, Any]:
-    room, player = need_player(room_code, x_player_token)
+    room, player = need_started(room_code, x_player_token)
     # The host may also move things along if someone goes quiet before the clock starts.
     if room.current_player is not player and room.humans[0] is not player:
         raise HTTPException(status_code=403, detail="Only the player on the mic can pass.")

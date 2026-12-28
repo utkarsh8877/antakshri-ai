@@ -24,6 +24,7 @@ AI_NAME = "Bulbul"
 AI_AVATAR = "🐦"
 
 TURN_SECONDS = 60
+START_COUNTDOWN_SECONDS = 3  # every phone shows 3, 2, 1 once the host starts a room
 LEVEL_SECONDS = {"easy": 90, "medium": TURN_SECONDS, "hard": 40}  # solo only
 AI_BLANKS = {"easy": 0.3}  # how often Bulbul can't think of a song, by level
 AI_STREAK_LEVELS = {"hard"}  # where Bulbul earns the streak bonus, as players do
@@ -85,6 +86,7 @@ class Room:
     mode: str = "group"
     level: str = "medium"  # how tough the AI is in solo
     players: List[Player] = field(default_factory=list)
+    starts_at: Optional[float] = None  # None until the host starts the game
     current_turn_index: int = 0
     target_sound: Optional[str] = None
     last_word: Optional[str] = None
@@ -110,6 +112,10 @@ class Room:
     def humans(self) -> List[Player]:
         return [p for p in self.players if not p.is_ai]
 
+    @property
+    def started(self) -> bool:
+        return self.starts_at is not None and time.time() >= self.starts_at
+
     def add_player(
         self, name: str, language_code: str = "hi-IN", avatar: Optional[str] = None, is_ai: bool = False
     ) -> Player:
@@ -132,7 +138,7 @@ class Room:
         self.hint_song = self.hint_swapped = None
         self.seconds_kept = None
         player = self.current_player
-        # The opening song is untimed so that friends have time to join.
+        # The opening song is untimed: any song will do, and it can take a while to choose.
         timed = bool(self.played_songs) and player and not player.is_ai and not self.winner_id
         self.turn_deadline = time.time() + LEVEL_SECONDS[self.level] if timed else None
 
@@ -150,6 +156,8 @@ class Room:
             "code": self.code,
             "mode": self.mode,
             "level": self.level,
+            # None while the host has yet to start, then the countdown, then 0 for the rest of the game
+            "starts_in": None if self.starts_at is None else round(max(0.0, self.starts_at - time.time()), 2),
             "players": [p.to_dict() for p in self.players],
             "current_player_id": cp.id if cp else None,
             "current_player_name": cp.name if cp else None,
@@ -187,6 +195,7 @@ class GameManager:
         host = room.add_player(host_name, language_code, avatar)
         if mode == "solo":
             room.add_player(AI_NAME, host.language_code, AI_AVATAR, is_ai=True)
+            room.starts_at = time.time()  # nobody to wait for
         self.rooms[code] = room
         return room, host
 
@@ -208,6 +217,11 @@ class GameManager:
         if not room or room.mode == "solo" or len(room.players) >= MAX_PLAYERS:
             return room, None
         return room, room.add_player(name, language_code, avatar)
+
+    def start(self, room: Room) -> None:
+        """The host starts the game. A second tap doesn't begin the countdown again."""
+        if room.starts_at is None:
+            room.starts_at = time.time() + START_COUNTDOWN_SECONDS
 
     def leave_room(self, room: Room, player: Player) -> None:
         index = room.players.index(player)

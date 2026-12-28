@@ -22,6 +22,7 @@ import base64
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -96,6 +97,12 @@ def synthesize_wav(api_key: str, text: str, language_code: str, out_path: Path) 
     out_path.write_bytes(base64.b64decode(audios[0]))
 
 
+def start_room(base_url: str, code: str, host_token: str) -> None:
+    """Nobody can sing until the host has started the room and the countdown is over."""
+    http_json("POST", f"{base_url}/api/rooms/{code}/start", headers={"X-Player-Token": host_token})
+    time.sleep(3.2)
+
+
 def upload_audio(url: str, audio_path: Path, token: str) -> Dict[str, Any]:
     boundary = f"----AntakshriStress{uuid.uuid4().hex}"
     body = b"".join([
@@ -151,6 +158,7 @@ def main() -> int:
         )
         code = room_res["room"]["code"]
         token = room_res["token"]
+        start_room(base_url, code, token)
 
         try:
             res = upload_audio(f"{base_url}/api/rooms/{code}/sing-audio", wav_path, token)

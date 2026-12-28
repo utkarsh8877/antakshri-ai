@@ -324,6 +324,10 @@ h1:focus { outline: none; box-shadow: none; }
 .gather .qr { flex: none; width: min(74cqh, 44cqw, 380px); }
 .gather .big-code { padding: 0; font-size: clamp(40px, min(30cqh, 13cqw), 150px); }
 .gather .big-code small { font-size: clamp(15px, 4cqw, 20px); }
+.lobby-foot { display: grid; justify-items: center; gap: 10px; width: 100%; font-size: 19px; font-weight: 600; }
+.countdown { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.countdown p { font-size: clamp(22px, 2.4vw, 34px); font-weight: 700; }
+.countdown b { font-size: clamp(200px, 48vmin, 460px); font-weight: 800; font-stretch: 78%; line-height: 1; color: var(--gold); animation: arrive 0.25s ease-out; }
 .invite { width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 16px; background: var(--page); color: var(--text); }
 .invite::backdrop { background: rgb(0 0 0 / 0.6); }
 .invite > div { display: grid; justify-items: center; gap: 12px; padding: 24px; }

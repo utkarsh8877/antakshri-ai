@@ -5,30 +5,16 @@ import Avatar from "./Avatar.jsx";
 import GameOver from "./GameOver.jsx";
 import Handoff from "./Handoff.jsx";
 import HintPanel from "./HintPanel.jsx";
-import { RoomQr } from "./Invite.jsx";
 import MicRecorder from "./MicRecorder.jsx";
 import Replay from "./Replay.jsx";
 import TurnTimer from "./TurnTimer.jsx";
 
 const BUZZED = ["sound_match", "duplicate", "real_song"];
 
-function Target({ room, me, feedback, onInvite, copied }) {
+function Target({ room, me, feedback }) {
   const sound = room.target_sound;
   if (!sound) {
-    // The QR code stays until the first song, so a whole group can scan it one after another.
-    const gathering = room.mode === "group" && room.total_songs === 0;
-    return gathering ? (
-      <div className="target">
-        <p>{room.players.length === 1 ? "Friends can scan this to join" : "Start with any song. Friends can still scan in."}</p>
-        <div className="gather">
-          <RoomQr code={room.code} />
-          <button type="button" className="big-code" onClick={onInvite}>
-            {room.code}
-            <small>{copied ? "Link copied" : "Tap to send the link"}</small>
-          </button>
-        </div>
-      </div>
-    ) : (
+    return (
       <div className="target">
         <p>Start with</p>
         <div className="target-any">any song</div>
@@ -84,9 +70,9 @@ function Feedback({ feedback, byAi }) {
 }
 
 export default function Stage({
-  room, me, performance, feedback, busy, singing, isMock, isMyTurn, aiIsThinking, canPass, copied,
+  room, me, performance, feedback, busy, singing, isMock, isMyTurn, aiIsThinking, canPass,
   typedLyric, setTypedLyric,
-  onSkipPerformance, onInvite, onRecordStart, onRecordStop, onAudio, onText, onPass, onRestart,
+  onSkipPerformance, onRecordStart, onRecordStop, onAudio, onText, onPass, onRestart,
   onReact, onReplaysOff,
 }) {
   const [listening, setListening] = useState(false);
@@ -136,7 +122,7 @@ export default function Stage({
         {!singing && !busy && !room.singing && !listening && <TurnTimer room={room} />}
       </div>
 
-      <Target {...{ room, me, feedback, onInvite, copied }} />
+      <Target {...{ room, me, feedback }} />
 
       <div className="stage-news">
         {said && room.target_sound && (
