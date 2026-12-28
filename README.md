@@ -45,7 +45,11 @@ Now it can also say it doesn't know. Those songs are accepted for 5 points inste
 | Leaving Bulbul with no song | 20 points |
 | Winning | first to 60 |
 
-Solo has three levels. On easy, Bulbul picks songs that leave you a friendly letter, and on hard a nasty one. Languages with few songs give it little choice, so there the clock makes most of the difference.
+Solo has three levels:
+
+- **Easy:** Bulbul can't think of a song about 3 turns in 10, and then you may sing anything. It leaves you friendlier letters.
+- **Medium:** Bulbul answers every time, as long as it has a song left.
+- **Hard:** Bulbul also earns the 5 extra points for songs in a row, and leaves you nastier letters.
 
 If you pass in solo, Bulbul takes your sound and the points. In a room, the sound resets once everyone has passed.
 

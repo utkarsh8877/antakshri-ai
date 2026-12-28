@@ -4,9 +4,9 @@ import Avatar, { PORTRAITS } from "./Avatar.jsx";
 import { MODES } from "./ChooseMode.jsx";
 
 const LEVELS = [
-  ["easy", "Easy", "Friendly letters, 90 seconds"],
-  ["medium", "Medium", "Any letter, 60 seconds"],
-  ["hard", "Hard", "Nasty letters, 40 seconds"],
+  ["easy", "Easy", "90 seconds", "Bulbul forgets songs"],
+  ["medium", "Medium", "60 seconds", "Bulbul rarely gets stuck"],
+  ["hard", "Hard", "40 seconds", "Bulbul scores streaks too"],
 ];
 
 const START = { solo: "Start singing", group: "Create room", join: "Join room" };
@@ -100,9 +100,10 @@ export default function PlayerSetup({
           <fieldset className="field">
             <legend>How tough is Bulbul?</legend>
             <div className="languages levels">
-              {LEVELS.map(([id, label, note]) => (
+              {LEVELS.map(([id, label, time, note]) => (
                 <button key={id} type="button" aria-pressed={level === id} onClick={() => setLevel(id)}>
                   {label}
+                  <small>{time}</small>
                   <small>{note}</small>
                 </button>
               ))}
