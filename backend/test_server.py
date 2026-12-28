@@ -62,6 +62,21 @@ class TestSongBank(unittest.TestCase):
         keys = [(s.title.lower(), s.language_code) for s in self.bank.songs]
         self.assertEqual(len(keys), len(set(keys)))
 
+    def test_misheard_titles_are_recognised(self) -> None:
+        # What Saaras really wrote for noisy clips of these songs.
+        for heard, title in {
+            "Sheel ki jawane.": "Sheila Ki Jawani", "Rattan Lambiayan.": "Raataan Lambiyan",
+            "Rakamkeia Katu.": "Rakkamma Kaiya Thattu", "Nagara sang daal.": "Nagada Sang Dhol",
+            "Salem Rocky Bay.": "Salaam Rocky Bhai", "Minchuji meenu bairalu.": "Minchagi Neenu Baralu",
+        }.items():
+            song = self.bank.identify(heard)
+            self.assertEqual(song and song.title, title, heard)
+
+    def test_talking_and_unclear_lines_are_not_named(self) -> None:
+        for heard in ("Tum kahan ho abhi?", "Paani ka jalas de do.", "Mausam gadhak garam hai.", "Mera phone charge nahi hai.",
+                      "Nilakeyanakru.", "Lose you pain.", "Keerthima.", "Butter Balm.", "", "la la la la", "ra ra ra ra"):
+            self.assertIsNone(self.bank.identify(heard), heard)
+
     def test_songs_to_listen_for_all_fit_in_one_request(self) -> None:
         self.assertEqual(self.bank.titles_for(None), [])
         self.assertIn("Kabira", self.bank.titles_for("KH"))
@@ -328,6 +343,8 @@ class TestSarvamCalls(unittest.TestCase):
             return httpx.Response(200, json={"transcript": "Kabira Kabira", "language_code": "hi-IN"})
 
         sarvam = self.client(handler)
+        self.assertFalse(sarvam.use_keyterms)  # off unless asked for
+        sarvam.use_keyterms = True
         heard = run(sarvam.transcribe_audio(b"x", keyterms=[f"Song {i}" for i in range(60)]))
         self.assertEqual(heard["transcript"], "Kabira Kabira")
         self.assertIn('name="keyterms"', sent[0])
@@ -347,7 +364,9 @@ class TestSarvamCalls(unittest.TestCase):
             self.assertIn(b"the singing", request.content)
             return httpx.Response(400 if sent[-1] else 200, json={"transcript": "Kabira"})
 
-        heard = run(self.client(handler).transcribe_audio(b"the singing", keyterms=["Kabira"]))
+        sarvam = self.client(handler)
+        sarvam.use_keyterms = True
+        heard = run(sarvam.transcribe_audio(b"the singing", keyterms=["Kabira"]))
         self.assertEqual((heard["transcript"], sent), ("Kabira", [True, False]))
 
     def test_gibberish_is_rejected(self) -> None:

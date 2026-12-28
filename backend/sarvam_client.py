@@ -105,7 +105,7 @@ class SarvamClient:
         self.has_real_key = bool(self.api_key and self.api_key != "your_sarvam_api_key_here")
         self.mock_mode = env_mock or not self.has_real_key
         self.stt_model = os.getenv("SARVAM_STT_MODEL", "saaras:v4").strip()
-        self.use_keyterms = os.getenv("SARVAM_KEYTERMS", "true").strip().lower() in ("1", "true", "yes")
+        self.use_keyterms = os.getenv("SARVAM_KEYTERMS", "false").strip().lower() in ("1", "true", "yes")
         self.tts_model = os.getenv("SARVAM_TTS_MODEL", "bulbul:v3").strip()
         self.tts_speaker = os.getenv("SARVAM_TTS_SPEAKER", "shubh").strip()
         self.decision_model = os.getenv("SARVAM_DECISION_MODEL", "sarvam-prism").strip()
@@ -135,7 +135,8 @@ class SarvamClient:
     ) -> Dict[str, Any]:
         """Run Saaras v4 in translit mode to get Latin/English letters.
 
-        Keyterms nudge it towards those words when the singing is unclear.
+        Keyterms nudge it towards those words. They are off by default: in tests Saaras often
+        wrote a different song from the list instead of the one that was sung.
         """
         if self.mock_mode:
             return {
