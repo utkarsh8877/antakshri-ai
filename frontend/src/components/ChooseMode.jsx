@@ -1,5 +1,6 @@
 import React from "react";
 import Avatar from "./Avatar.jsx";
+import ThemeButton from "./ThemeButton.jsx";
 
 // Two sounds, N and M, in every script the game speaks.
 const LETTER_ROWS = [
@@ -28,6 +29,7 @@ export default function ChooseMode({ error, onChoose, onBack }) {
       <header className="game-bar">
         <p className="wordmark">Antakshri AI</p>
         <div className="game-bar-actions">
+          <ThemeButton />
           <button type="button" className="link-btn" onClick={onBack}>
             Back
           </button>

@@ -1,0 +1,34 @@
+// Light unless the player picks dark. index.html applies a saved choice before the page is drawn.
+const KEY = "antakshri-theme";
+const root = document.documentElement;
+
+export const isDark = () => root.dataset.theme === "dark";
+
+function setDark(dark) {
+  if (dark) root.dataset.theme = "dark";
+  else delete root.dataset.theme;
+  try {
+    localStorage.setItem(KEY, dark ? "dark" : "light");
+  } catch {
+    // Storage is blocked, so the choice lasts until the page closes.
+  }
+}
+
+/** Switch theme, spreading the new one down the page. `render` must redraw at once, not later. */
+export function switchTheme(dark, render) {
+  if ("spread" in root.dataset) return; // still switching
+  const apply = () => {
+    setDark(dark);
+    render();
+  };
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!document.startViewTransition || still) {
+    apply();
+    return;
+  }
+
+  root.dataset.spread = ""; // index.css animates the switch while this is here
+  const { ready, finished } = document.startViewTransition(apply);
+  ready.catch(() => {}); // cut short by changing screen, which is fine
+  finished.finally(() => delete root.dataset.spread);
+}

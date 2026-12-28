@@ -14,7 +14,25 @@
   --line: #e6dbe1;
   --tint: #fbf3f6;
   --gutter: clamp(18px, 3vw, 48px);
+  /* What dark mode changes. --ink stays dark, for text on gold and white. */
+  --page: #fff;
+  --text: var(--ink);
+  --accent: var(--pink);
+  --hover: #f5dfe7;
+  --faint: #fbdce7;
   color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --page: #180812;
+  --text: #fbeef4;
+  --accent: var(--pink-light);
+  --hover: #45243a;
+  --faint: #32162a;
+  --muted: #bda7b3;
+  --line: #43293a;
+  --tint: #2d1626;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; min-width: 0; }
@@ -26,8 +44,8 @@ html, body, #root { min-height: 100%; }
 
 body {
   margin: 0;
-  background: #fff;
-  color: var(--ink);
+  background: var(--page);
+  color: var(--text);
   font: 500 17px/1.45 "Anek Latin", "Anek Devanagari", "Anek Gurmukhi", "Anek Bangla", "Anek Tamil", "Anek Telugu",
     "Anek Gujarati", "Anek Kannada", "Anek Malayalam", "Anek Odia", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -71,10 +89,10 @@ input {
   width: 100%;
   min-height: 48px;
   padding: 8px 14px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--text);
   border-radius: 8px;
-  background: #fff;
-  color: var(--ink);
+  background: var(--page);
+  color: var(--text);
   font-size: 18px;
 }
 input::placeholder { color: #8b7883; }
@@ -134,7 +152,7 @@ h1:focus { outline: none; box-shadow: none; }
   align-content: space-between;
   justify-items: center;
   padding-block: 2vh;
-  color: #fbdce7;
+  color: var(--faint);
   font-size: min(8.6vw, 17vh);
   font-weight: 700;
   line-height: 1;
@@ -191,7 +209,7 @@ h1:focus { outline: none; box-shadow: none; }
 .avatars button { padding: 0; border: 0; border-radius: 50%; background: none; }
 .avatars .avatar { width: 100%; height: auto; }
 .avatars button:hover { box-shadow: 0 0 0 3px var(--line); }
-.avatars [aria-pressed="true"], .avatars [aria-pressed="true"]:hover { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--ink); }
+.avatars [aria-pressed="true"], .avatars [aria-pressed="true"]:hover { box-shadow: 0 0 0 3px var(--page), 0 0 0 6px var(--text); }
 
 .languages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .languages button { min-height: 60px; padding: 7px 4px 5px; border: 0; border-radius: 8px; background: var(--tint); font-size: 20px; font-weight: 700; line-height: 1.2; }
@@ -199,14 +217,23 @@ h1:focus { outline: none; box-shadow: none; }
 .levels { grid-template-columns: repeat(3, 1fr); }
 .levels button:last-child { grid-column: auto; }
 .languages small { display: block; color: var(--muted); }
-.languages button:hover { background: #f5dfe7; }
+.languages button:hover { background: var(--hover); }
 .languages [aria-pressed="true"], .languages [aria-pressed="true"]:hover { background: var(--ink); color: var(--gold); }
 .languages [aria-pressed="true"] small { color: #fff; }
-.entry-error { padding: 10px 14px; border-radius: 8px; background: var(--gold); font-weight: 700; }
+[data-theme="dark"] .languages [aria-pressed="true"] { background: var(--gold); color: var(--ink); }
+[data-theme="dark"] .languages [aria-pressed="true"] small { color: var(--ink); }
+.entry-error { padding: 10px 14px; border-radius: 8px; background: var(--gold); color: var(--ink); font-weight: 700; }
 
 /* The panel you choose grows into the next screen */
 ::view-transition-group(*) { animation-duration: 0.45s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.3s; }
+
+/* Dark mode spreads down the page: the new look sits on top, uncovered by a mask with a soft edge */
+[data-spread]::view-transition-old(root), [data-spread]::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+[data-spread]::view-transition-new(root) {
+  mask: linear-gradient(#000 71%, rgb(0 0 0 / 0.85) 78%, rgb(0 0 0 / 0.5) 86%, rgb(0 0 0 / 0.15) 94%, transparent) 0 0 / 100% 140% no-repeat;
+  animation: spread 1s cubic-bezier(0.37, 0, 0.63, 1);
+}
 
 /* Game: the stage fills the window, with scores and songs down the side */
 .game {
@@ -226,11 +253,12 @@ h1:focus { outline: none; box-shadow: none; }
   border-bottom: 1px solid var(--line);
 }
 .game-bar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-.demo-note { padding: 3px 10px; border-radius: 4px; background: var(--gold); font-size: 15px; font-weight: 700; }
+.demo-note { padding: 3px 10px; border-radius: 4px; background: var(--gold); color: var(--ink); font-size: 15px; font-weight: 700; }
 .code-btn, .link-btn { min-height: 44px; padding: 6px 14px; border: 0; border-radius: 8px; background: none; font-weight: 600; }
 .code-btn { background: var(--tint); white-space: nowrap; }
 .code-btn b { font-weight: 800; letter-spacing: 0.08em; }
-.link-btn:hover, .code-btn:hover { background: #f5dfe7; }
+.link-btn:hover, .code-btn:hover { background: var(--hover); }
+.link-btn .icon { display: block; }
 
 .stage {
   grid-area: stage;
@@ -241,6 +269,9 @@ h1:focus { outline: none; box-shadow: none; }
   gap: clamp(10px, 2vh, 22px);
   padding: clamp(18px, 3vh, 32px) var(--gutter) clamp(14px, 2vh, 24px);
   overflow-y: auto;
+  /* The stage looks the same in dark mode. */
+  --page: #fff;
+  --text: var(--ink);
   color: #fff;
   text-align: center;
   transition: background-color 0.35s;
@@ -372,9 +403,9 @@ h1:focus { outline: none; box-shadow: none; }
 .score small { color: var(--muted); }
 .score > b { font-size: 36px; font-weight: 800; font-stretch: 80%; line-height: 1; font-variant-numeric: tabular-nums; }
 .score-bar { grid-column: 1 / -1; height: 6px; margin-top: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
-.score-bar div { height: 100%; background: var(--ink); transition: width 0.4s; }
-.score--active small, .score--active > b { color: var(--pink); }
-.score--active .score-bar div { background: var(--pink); }
+.score-bar div { height: 100%; background: var(--text); transition: width 0.4s; }
+.score--active small, .score--active > b { color: var(--accent); }
+.score--active .score-bar div { background: var(--accent); }
 .score-goal { color: var(--muted); font-size: 15px; }
 
 /* Songs so far */
@@ -389,7 +420,7 @@ h1:focus { outline: none; box-shadow: none; }
 .chain li strong { display: block; line-height: 1.2; overflow-wrap: anywhere; }
 .chain li small { color: var(--muted); }
 .chain li b { font-size: 28px; font-weight: 800; font-stretch: 78%; line-height: 1; }
-.chain li .out { color: var(--pink); text-align: right; }
+.chain li .out { color: var(--accent); text-align: right; }
 
 /* Confetti */
 .confetti-layer { position: fixed; inset: 0; z-index: 9; overflow: hidden; pointer-events: none; }
@@ -401,6 +432,7 @@ h1:focus { outline: none; box-shadow: none; }
 @keyframes arrive { from { opacity: 0; transform: scale(0.92); } }
 @keyframes fill { from { transform: scaleX(0); } }
 @keyframes shake { 25% { transform: translateX(-7px); } 75% { transform: translateX(7px); } }
+@keyframes spread { from { mask-position: 0 350%; } }
 @keyframes fall { to { transform: translateY(105vh) rotate(560deg); opacity: 0; } }
 
 /* Short laptop windows */
@@ -461,6 +493,7 @@ h1:focus { outline: none; box-shadow: none; }
   .languages { grid-template-columns: repeat(3, 1fr); }
   .btn--gold { width: 100%; }
   .game-bar { gap: 10px; }
+  .game-bar-actions { gap: 0; }
   .game-bar .wordmark { font-size: 22px; }
   .code-btn, .link-btn { padding-inline: 10px; }
   .demo-note { display: none; }
@@ -468,6 +501,11 @@ h1:focus { outline: none; box-shadow: none; }
   .side-btn { padding-inline: 10px; }
   .act { flex-direction: column; text-align: center; }
   .act-actions { justify-content: center; }
+}
+
+/* On the narrowest phones a room's buttons need the space the name takes */
+@media (max-width: 389px) {
+  .game-bar:has(.code-btn) .wordmark { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
