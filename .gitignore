@@ -14,5 +14,8 @@ node_modules/
 frontend/dist/
 *.log
 
+# Local generated test audio
+test_audio/
+
 # OS
 .DS_Store

@@ -60,6 +60,13 @@ class TestDedup(unittest.TestCase):
         is_new, _, _ = find_duplicate_song("tumi jake bhalobasho", played)
         self.assertFalse(is_new)
 
+    def test_merged_single_word_title_match(self) -> None:
+        from backend.songbank import SongBank
+        bank = SongBank()
+        matched = bank.identify("Mundeva.")
+        self.assertIsNotNone(matched)
+        self.assertEqual(matched.title, "Munbe Vaa")
+
 
 class TestGameLoop(unittest.TestCase):
     def test_full_cross_lingual_round(self) -> None:

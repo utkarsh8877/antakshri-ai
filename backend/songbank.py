@@ -154,7 +154,10 @@ class SongBank:
         starts = get_first_sounds(sung_line)
         # With and without an opening call, since a title may include it: Hey Jude, O Re Piya.
         lines = {_loose("".join(words[words.index(word):])) for _, word in starts if word in words}
-        if len(words) < 2 or max(map(len, words)) < 3:
+        # Allow 1-word merged STT outputs of real titles (e.g. "Mundeva" -> "Munbe Vaa"),
+        # while still blocking short filler like "la la la" or "hi".
+        total_len = sum(len(w) for w in words)
+        if (len(words) < 2 and total_len < 6) or max(map(len, words)) < 3:
             return None  # "la la la" is close to Laila O Laila, but it is not singing it
         scores = sorted(
             (
