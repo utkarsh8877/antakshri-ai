@@ -363,7 +363,7 @@ if (FRONTEND_DIST / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="assets")
 
 
-@app.get("/{full_path:path}")
+@app.api_route("/{full_path:path}", methods=["GET", "HEAD"])  # some link previews ask with HEAD first
 def serve_spa(full_path: str) -> Any:
     if full_path.startswith(("api/", "ws/")):
         raise HTTPException(status_code=404, detail="Not found")

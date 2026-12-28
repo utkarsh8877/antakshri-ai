@@ -641,6 +641,10 @@ class TestApi(unittest.TestCase):
         code, _ = self.create(mode="solo")
         self.assertEqual(self.http.post(f"/api/rooms/{code}/join", json={"player_name": "B"}).status_code, 409)
 
+    def test_the_page_answers_link_previews(self) -> None:
+        self.assertNotEqual(self.http.head("/").status_code, 405)
+        self.assertEqual(self.http.head("/api/nothing").status_code, 404)
+
     def test_files_outside_the_site_are_not_served(self) -> None:
         for path in ("..%2f..%2fREADME.md", "..%2f..%2fbackend%2frequirements.txt", "%2fetc%2fpasswd"):
             res = self.http.get(f"/{path}")

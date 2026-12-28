@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- The picture shown when the game's link is shared: frontend/public/link-card.png, 1200 x 630.
+     To redraw it on a Mac:
+     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --user-data-dir=/tmp/link-card \
+       --window-size=1200,630 --hide-scrollbars --virtual-time-budget=8000 \
+       --screenshot=frontend/public/link-card.png "file://$PWD/tools/link_card.html" -->
+<html lang="en">
+  <meta charset="utf-8" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&family=Anek+Devanagari:wdth,wght@75..125,400..800&family=Anek+Gurmukhi:wdth,wght@75..125,400..800&family=Anek+Tamil:wdth,wght@75..125,400..800&family=Anek+Telugu:wdth,wght@75..125,400..800&family=Anek+Malayalam:wdth,wght@75..125,400..800&display=block" />
+  <style>
+    * { box-sizing: border-box; margin: 0; }
+    body {
+      position: relative; width: 1200px; height: 630px; overflow: hidden; padding: 50px 60px;
+      background: #d3125a; color: #fff;
+      font-family: "Anek Latin", "Anek Devanagari", "Anek Gurmukhi", "Anek Tamil", "Anek Telugu", "Anek Malayalam", sans-serif;
+      font-weight: 800; -webkit-font-smoothing: antialiased;
+    }
+    h1 { font-size: 148px; font-stretch: 76%; line-height: 0.92; letter-spacing: -0.01em; }
+    .name { position: absolute; top: 56px; right: 60px; padding: 14px 22px 11px; border-radius: 10px; background: #ffc21a; color: #1f0a18; font-size: 38px; font-stretch: 80%; line-height: 1; }
+    .letters { position: absolute; inset: auto 52px 40px; display: flex; justify-content: space-between; align-items: baseline; color: #ff86b0; font-size: 220px; line-height: 1; }
+    .letters b { color: #ffc21a; font-weight: inherit; }
+  </style>
+  <body>
+    <h1>Sing in any<br />Indian language.</h1>
+    <p class="name">Antakshri AI</p>
+    <div class="letters"><span>न</span><span>ਨ</span><b>ந</b><span>న</span><span>ന</span><span>N</span></div>
+  </body>
+</html>
