@@ -693,6 +693,15 @@ class TestApi(unittest.TestCase):
         self.assertEqual([t["player_name"] for t in turns], ["A", "Bulbul"])
         self.assertTrue(turns[1]["accepted"])
 
+    def test_every_phone_is_told_when_someone_starts_singing(self) -> None:
+        code, headers = self.create()
+        friend = {"X-Player-Token": self.http.post(f"/api/rooms/{code}/join", json={"player_name": "B"}).json()["token"]}
+        with self.http.websocket_connect(f"/ws/{code}") as phone:
+            phone.receive_json()
+            self.http.post(f"/api/rooms/{code}/recording", headers=friend)  # not their turn: nobody goes quiet
+            self.http.post(f"/api/rooms/{code}/recording", headers=headers)  # even the opening song, which has no clock
+            self.assertEqual(phone.receive_json()["type"], "singing")
+
     def test_unknown_level_is_refused(self) -> None:
         res = self.http.post("/api/rooms", json={"host_name": "A", "mode": "solo", "level": "brutal"})
         self.assertEqual(res.status_code, 422)
