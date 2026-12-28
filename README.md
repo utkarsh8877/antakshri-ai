@@ -19,7 +19,7 @@ Say Riya sings "Kabira" and Simran, who chose Punjabi, is next.
 3. **Python** checks that nobody has already sung it.
 4. The line is looked up in a list of 327 songs. "Kabira" is there, so no model is asked. If it weren't, **Sarvam 105B** would look for the song while **Sarvam Prism** scored how likely the line is to be gibberish or just someone talking.
 5. **Bulbul v3** says "Kabira! Hun R ton gaao!" to the room, in Punjabi because Simran is next.
-6. **Mayura v1** translates hints and the "What did they just sing?" card for each player.
+6. **Mayura v1** translates the "What did they just sing?" card for each player.
 
 In a room, your friends then hear your recording and can send 👏 😂 🔥 ❤️ while it plays. The next player's clock waits until it's over. Recordings are passed on once and not stored by the game. If you're all sitting together, tap "Stop replays" on each phone.
 
@@ -42,7 +42,8 @@ Now it can also say it doesn't know. Those songs are accepted for 5 points inste
 | A song | 10 points |
 | A song the game can't confirm | 5 points |
 | Each song after your first in a row | 5 extra |
-| A hint | costs 2, up to 3 a turn |
+| A hint | costs 2, up to 3 a turn: the album cover, then a clip of the song (the clock waits), then the title |
+| Changing the hint song | free, once a turn |
 | Time | 60 seconds, paused while you sing (90 on easy, 40 on hard) |
 | Leaving Bulbul with no song | 20 points |
 | Winning | first to 60 |
@@ -123,7 +124,7 @@ backend/
   game.py            rooms, turns, points and the clock
   phonetics.py       first and last sounds, letters in each script
   dedup.py           has this been sung already?
-  songbank.py        finds songs, picks Bulbul's answers, writes hints
+  songbank.py        finds songs, picks Bulbul's answers and hint songs
   sarvam_client.py   every call to Sarvam
   main.py            HTTP and WebSocket endpoints
 frontend/src/        React app

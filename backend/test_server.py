@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from backend import main, sarvam_client
 from backend.dedup import find_duplicate_song
-from backend.game import CLIP_SECONDS, MAX_HINTS, WIN_SCORE, GameManager
+from backend.game import CLIP_LOADING_SECONDS, CLIP_SECONDS, WIN_SCORE, GameManager
 from backend.phonetics import SOUND_SCRIPT_HINTS, first_sound_for, get_first_sound, get_first_sounds, get_last_sound, how_hard, sounds_match
 from backend.sarvam_client import SarvamClient
 from backend.songbank import SongBank, song_key, title_was_sung
@@ -308,13 +308,73 @@ class TestModes(unittest.TestCase):
         room, p1 = gm.create_room("A", "ta-IN")
         _, p2 = gm.join_room(room.code, "B", "pa-IN")
         run(gm.process_turn(room, p1, "rowdy baby"))
-        self.assertFalse(run(gm.give_hint(room, p1))["ok"])
-        for level in range(1, MAX_HINTS + 1):
-            self.assertEqual(run(gm.give_hint(room, p2))["level"], level)
-        self.assertFalse(run(gm.give_hint(room, p2))["ok"])
+        self.assertFalse(gm.give_hint(room, p1)["ok"])
+        cover, clip, title = (gm.give_hint(room, p2) for _ in range(3))
+        self.assertEqual([c["next"] for c in (cover, clip, title)], ["clip", "title", None])
+        self.assertFalse(gm.give_hint(room, p2)["ok"])
         self.assertEqual(room.hint_song.language_code, "pa-IN")
-        run(gm.process_turn(room, p2, room.hint_song.title))
+        run(gm.process_turn(room, p2, title["title"]))
         self.assertEqual(p2.score, 4)
+
+    def test_each_hint_holds_only_what_was_paid_for(self) -> None:
+        gm = mock_manager()
+        room, me = gm.create_room("A")
+        gm.bank.pick = lambda *a, **k: next(s for s in gm.bank.songs if s.title == "Chaiyya Chaiyya")
+        cover, clip, title = (gm.give_hint(room, me) for _ in range(3))
+        self.assertEqual((cover["blanks"], cover["source"]), ("C______ C______", "Dil Se"))
+        self.assertTrue(cover["artwork"])
+        self.assertNotIn("Chaiyya", json.dumps(cover))
+        self.assertIsNone(cover["clip"])
+        self.assertTrue(clip["play"] and clip["clip"]["url"])
+        self.assertNotIn("Chaiyya", json.dumps(clip))
+        self.assertEqual(title["title"], "Chaiyya Chaiyya")
+        self.assertFalse(title["play"])
+
+    def test_a_title_song_does_not_name_its_film_early(self) -> None:
+        gm = mock_manager()
+        room, me = gm.create_room("A")
+        gm.bank.pick = lambda *a, **k: next(s for s in gm.bank.songs if s.title == "Kal Ho Naa Ho")
+        cover, _, title = (gm.give_hint(room, me) for _ in range(3))
+        self.assertEqual((cover["source"], cover["artwork"]), (None, None))
+        self.assertEqual(title["source"], "Kal Ho Naa Ho")
+        self.assertTrue(title["artwork"])
+
+    def test_a_song_without_a_clip_skips_that_hint(self) -> None:
+        gm = mock_manager()
+        gm.bank.previews = {}
+        room, me = gm.create_room("A")
+        self.assertEqual([gm.give_hint(room, me)["next"] for _ in range(2)], ["title", None])
+        self.assertFalse(gm.give_hint(room, me)["ok"])
+        self.assertEqual(room.hints_used, 2)
+
+    def test_changing_the_hint_song_is_free_once_a_turn(self) -> None:
+        gm = mock_manager()
+        room, me = gm.create_room("A")
+        self.assertFalse(gm.give_hint(room, me, "another")["ok"])
+        gm.give_hint(room, me)
+        first = room.hint_song
+        self.assertFalse(gm.give_hint(room, me, "another")["can_swap"])
+        self.assertNotEqual(room.hint_song, first)
+        self.assertEqual(room.hints_used, 1)
+        self.assertFalse(gm.give_hint(room, me, "another")["ok"])
+        self.assertTrue(gm.give_hint(room, me, "show")["ok"])
+        self.assertEqual(room.hints_used, 1)
+        room.start_turn()
+        self.assertFalse(gm.give_hint(room, me, "show")["ok"])
+
+    def test_listening_to_a_hint_does_not_use_up_the_clock(self) -> None:
+        gm = mock_manager()
+        room, p1 = gm.create_room("A")
+        _, p2 = gm.join_room(room.code, "B")
+        run(gm.process_turn(room, p1, "rowdy baby"))
+        start = room.turn_deadline
+        gm.give_hint(room, p2)
+        self.assertEqual(room.turn_deadline, start)
+        clip = gm.give_hint(room, p2)["clip"]
+        self.assertAlmostEqual(room.turn_deadline, start + clip["seconds"] + CLIP_LOADING_SECONDS)
+        gm.give_hint(room, p2, "show")
+        gm.give_hint(room, p2)
+        self.assertAlmostEqual(room.turn_deadline, start + clip["seconds"] + CLIP_LOADING_SECONDS)
 
     def test_everyone_passing_frees_the_sound(self) -> None:
         gm = mock_manager()

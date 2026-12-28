@@ -1,4 +1,4 @@
-"""Curated song list: identifies what was sung, picks the AI's songs and builds hints.
+"""Curated song list: identifies what was sung, picks the AI's songs and hint songs.
 
 The AI only ever sings or hints at songs from songs.txt, so it can't invent one.
 """
@@ -72,15 +72,15 @@ class Song:
         article = "an" if self.language[0] in "EO" else "a"
         return f"{self.title} is {article} {self.language} song. It comes from: {self.source}{year}."
 
-    def hint(self, level: int) -> str:
-        if level == 1:
-            when = f" from {self.year}" if self.year else ""
-            words = len(self.title.replace("-", " ").split())
-            article = "An" if self.language[0] in "EO" else "A"
-            return f"{article} {self.language} song{when}. The title has {words} word{'s' if words > 1 else ''}."
-        if level == 2:
-            return f"Think of: {self.source}."
-        return f"It starts with the word: {self.title.replace('-', ' ').split()[0]}."
+    @property
+    def blanks(self) -> str:
+        """The title with only the first letter of each word: C______ C______"""
+        return re.sub(r"(?<=\w)\w", "_", self.title)
+
+    @property
+    def is_title_song(self) -> bool:
+        """Naming the film would give the song away: Kal Ho Naa Ho is from Kal Ho Naa Ho."""
+        return _loose(self.title) in _loose(self.source)
 
 
 def song_key(song: Song) -> str:

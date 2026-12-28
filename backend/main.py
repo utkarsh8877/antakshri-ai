@@ -7,7 +7,7 @@ import logging
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, AsyncIterator, Dict, List, Optional, Set, Tuple
+from typing import Any, AsyncIterator, Dict, List, Literal, Optional, Set, Tuple
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
@@ -145,6 +145,10 @@ class JoinRoomRequest(BaseModel):
 
 class ReactionRequest(BaseModel):
     emoji: str
+
+
+class HintRequest(BaseModel):
+    action: Literal["next", "another", "show"] = "next"
 
 
 class SingTextRequest(BaseModel):
@@ -310,9 +314,9 @@ async def react(room_code: str, body: ReactionRequest, x_player_token: Optional[
 
 
 @app.post("/api/rooms/{room_code}/hint")
-async def hint(room_code: str, x_player_token: Optional[str] = Header(None)) -> Dict[str, Any]:
+async def hint(room_code: str, body: HintRequest, x_player_token: Optional[str] = Header(None)) -> Dict[str, Any]:
     room, player = need_player(room_code, x_player_token)
-    result = await manager.give_hint(room, player)
+    result = manager.give_hint(room, player, body.action)
     await send_room(room)
     return result
 

@@ -32,7 +32,8 @@ export const joinRoom = (code, body) => request(roomPath(code, "/join"), { metho
 export const resumeRoom = (code) => request(roomPath(code));
 export const leaveRoom = (code) => request(roomPath(code, "/leave"), { method: "POST" });
 export const skipTurn = (code) => request(roomPath(code, "/skip"), { method: "POST" });
-export const getHint = (code) => request(roomPath(code, "/hint"), { method: "POST" });
+// "next" pays for the next hint, "another" changes the song, "show" repeats what is already paid for.
+export const getHint = (code, action) => request(roomPath(code, "/hint"), { method: "POST", json: { action } });
 export const restartGame = (code) => request(roomPath(code, "/restart"), { method: "POST" });
 export const markRecording = (code) => request(roomPath(code, "/recording"), { method: "POST" });
 

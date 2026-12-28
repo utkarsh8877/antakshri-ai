@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { DEMO_CLIPS } from "../lib/languages.js";
 import AiPerformance from "./AiPerformance.jsx";
 import Avatar from "./Avatar.jsx";
@@ -69,7 +69,7 @@ function Feedback({ feedback, byAi }) {
   const ends = feedback.next_sound || feedback.heard_last_sound;
   const language = feedback.language_label === "Auto" ? "" : ` ${feedback.language_label}`;
   return (
-    <div className={`feedback ${buzzed ? "feedback--buzz" : ""}`} role="status">
+    <div className={`feedback ${buzzed ? "feedback--buzz" : feedback.accepted ? "feedback--old" : ""}`} role="status">
       <p>
         {buzzed && <strong>Buzz! </strong>}
         {buzzed ? feedback.message.replace(/^Nope! /, "") : feedback.message}
@@ -89,6 +89,8 @@ export default function Stage({
   onSkipPerformance, onInvite, onRecordStart, onRecordStop, onAudio, onText, onPass, onRestart,
   onReact, onReplaysOff,
 }) {
+  const [listening, setListening] = useState(false);
+
   if (performance?.replay) {
     return (
       <main className="stage stage--away">
@@ -130,8 +132,8 @@ export default function Stage({
     <main className={`stage ${isMyTurn ? "stage--mine" : "stage--away"}`}>
       <div className="stage-top">
         <h2>{turn}</h2>
-        {/* The clock is paused while someone sings, and while their song is checked. */}
-        {!singing && !busy && !room.singing && <TurnTimer room={room} />}
+        {/* The clock is paused while someone sings, while their song is checked, and during a hint. */}
+        {!singing && !busy && !room.singing && !listening && <TurnTimer room={room} />}
       </div>
 
       <Target {...{ room, me, feedback, onInvite, copied }} />
@@ -152,7 +154,7 @@ export default function Stage({
           <span /><span /><span />
         </div>
       ) : <div className="controls">
-        {isMyTurn && <HintPanel room={room} disabled={busy || singing} />}
+        {isMyTurn && <HintPanel room={room} disabled={busy || singing} onListening={setListening} />}
         <MicRecorder
           disabled={!isMyTurn}
           isBusy={busy}

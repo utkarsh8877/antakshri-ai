@@ -4,7 +4,7 @@ Integrates five Sarvam products using a single SARVAM_API_KEY:
 1. Saaras (saaras:v4)  -> Speech-to-Text in `translit` mode (English/Latin letters)
 2. Sarvam-105B (/v2)   -> Real-song verifier (NEVER used for letter matching!)
 3. Bulbul (bulbul:v3)  -> Voice host announcing the next sound ("ab N se gaao!")
-4. Mayura (mayura:v1)  -> Hints and song cards in each player's own language
+4. Mayura (mayura:v1)  -> Song cards in each player's own language
 5. Sarvam Prism        -> How likely a line is gibberish, or just someone talking
 
 Supports MOCK_MODE=true (or missing API key) so the UI & game loop work without
