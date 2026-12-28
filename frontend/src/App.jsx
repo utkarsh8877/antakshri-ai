@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import ChooseMode from "./components/ChooseMode.jsx";
 import Confetti from "./components/Confetti.jsx";
 import Home from "./components/Home.jsx";
+import InviteDialog from "./components/Invite.jsx";
 import PlayerSetup from "./components/PlayerSetup.jsx";
 import { FloatingReactions } from "./components/Replay.jsx";
 import Scoreboard from "./components/Scoreboard.jsx";
@@ -45,6 +46,7 @@ export default function App() {
   const [feedback, setFeedback] = useState(null);
   const [confettiKey, setConfettiKey] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [inviting, setInviting] = useState(false);
 
   const [reactions, setReactions] = useState([]);
   const [hearFriends, setHearFriends] = useState(replaysOn);
@@ -205,6 +207,7 @@ export default function App() {
     clearSession();
     setRoom(null);
     setMe(null);
+    setInviting(false);
     setLobbyError(message);
   }
 
@@ -312,6 +315,7 @@ export default function App() {
     <div className="game">
       <Confetti burstKey={confettiKey} />
       <FloatingReactions reactions={reactions} />
+      {inviting && <InviteDialog code={room.code} copied={copied} onSend={invite} onClose={() => setInviting(false)} />}
 
       <header className="game-bar">
         <h1 className="wordmark">Antakshri AI</h1>
@@ -319,8 +323,8 @@ export default function App() {
         <div className="game-bar-actions">
           <ThemeButton />
           {room.mode === "group" && (
-            <button type="button" className="code-btn" onClick={invite}>
-              {copied ? "Link copied" : <>Invite <b>{room.code}</b></>}
+            <button type="button" className="code-btn" onClick={() => setInviting(true)}>
+              Invite <b>{room.code}</b>
             </button>
           )}
           <button type="button" className="link-btn" onClick={handleLeave}>

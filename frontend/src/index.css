@@ -318,6 +318,20 @@ h1:focus { outline: none; box-shadow: none; }
 .big-code { border: 0; background: none; color: var(--gold); font-size: clamp(56px, min(46cqh, 20cqw), 220px); font-weight: 800; font-stretch: 80%; line-height: 1; letter-spacing: 0.04em; }
 .big-code small { display: block; margin-top: 8px; color: #fff; font-size: 18px; letter-spacing: 0; font-stretch: 100%; }
 
+/* Joining by QR code */
+.qr { display: block; aspect-ratio: 1; border-radius: 12px; background: #fff; fill: var(--ink); shape-rendering: crispEdges; }
+.gather { display: flex; align-items: center; justify-content: center; gap: clamp(14px, 5cqw, 56px); width: 100%; margin-top: 12px; }
+.gather .qr { flex: none; width: min(74cqh, 44cqw, 380px); }
+.gather .big-code { padding: 0; font-size: clamp(40px, min(30cqh, 13cqw), 150px); }
+.gather .big-code small { font-size: clamp(15px, 4cqw, 20px); }
+.invite { width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 16px; background: var(--page); color: var(--text); }
+.invite::backdrop { background: rgb(0 0 0 / 0.6); }
+.invite > div { display: grid; justify-items: center; gap: 12px; padding: 24px; }
+.invite h2 { font-size: 32px; font-weight: 800; font-stretch: 78%; line-height: 1; }
+.invite .qr { width: min(100%, 52vh); }
+.invite-code { font-size: 44px; font-weight: 800; font-stretch: 80%; letter-spacing: 0.08em; line-height: 1; }
+.invite .btn { width: 100%; }
+
 .stage-news { display: grid; justify-items: center; gap: 10px; width: 100%; }
 .said { display: flex; align-items: center; gap: 8px; font-size: clamp(19px, 1.7vw, 26px); font-weight: 700; }
 .said .avatar { width: 1.7em; height: 1.7em; }

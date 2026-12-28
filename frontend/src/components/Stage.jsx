@@ -5,6 +5,7 @@ import Avatar from "./Avatar.jsx";
 import GameOver from "./GameOver.jsx";
 import Handoff from "./Handoff.jsx";
 import HintPanel from "./HintPanel.jsx";
+import { RoomQr } from "./Invite.jsx";
 import MicRecorder from "./MicRecorder.jsx";
 import Replay from "./Replay.jsx";
 import TurnTimer from "./TurnTimer.jsx";
@@ -14,14 +15,18 @@ const BUZZED = ["sound_match", "duplicate", "real_song"];
 function Target({ room, me, feedback, onInvite, copied }) {
   const sound = room.target_sound;
   if (!sound) {
-    const alone = room.mode === "group" && room.players.length === 1;
-    return alone ? (
+    // The QR code stays until the first song, so a whole group can scan it one after another.
+    const gathering = room.mode === "group" && room.total_songs === 0;
+    return gathering ? (
       <div className="target">
-        <p>Invite your friends to this room</p>
-        <button type="button" className="big-code" onClick={onInvite}>
-          {room.code}
-          <small>{copied ? "Link copied" : "Tap to send the link"}</small>
-        </button>
+        <p>{room.players.length === 1 ? "Friends can scan this to join" : "Start with any song. Friends can still scan in."}</p>
+        <div className="gather">
+          <RoomQr code={room.code} />
+          <button type="button" className="big-code" onClick={onInvite}>
+            {room.code}
+            <small>{copied ? "Link copied" : "Tap to send the link"}</small>
+          </button>
+        </div>
       </div>
     ) : (
       <div className="target">
