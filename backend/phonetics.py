@@ -6,7 +6,7 @@ consistent across all Indian languages transliterated to Latin letters by Saaras
 from __future__ import annotations
 
 import re
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 # Order matters: check longer consonant digraphs before single letters.
 DIGRAPHS: Tuple[str, ...] = (
@@ -161,6 +161,10 @@ SOUND_SCRIPT_HINTS: Dict[str, Dict[str, str]] = {
 FILLER_WORDS = {"hmm", "hm", "uh", "um", "ah", "aah", "oh", "ooh", "la", "laa", "nan"}
 
 
+# Calls that singers put before a song: "Aa kesariya", "O jaane jaana", "Hey jaana".
+OPENING_CALL = re.compile(r"a+h?|o+h?|ho+|hey+|arr?ey?|a[ey]|aye|oye?")
+
+
 def extract_words(text: str) -> List[str]:
     """Return alphabetic Latin words from transliterated text."""
     joined = re.sub(r"['\u2019]", "", text or "")  # keep "don't" as one word
@@ -218,6 +222,31 @@ def get_first_sound(translit_text: str) -> Tuple[str, str]:
     if not words:
         return "", ""
     return _sound_from_word(words[0], from_end=False), words[0]
+
+
+def get_first_sounds(translit_text: str) -> List[Tuple[str, str]]:
+    """Every (sound_code, word) a line may fairly be said to start with.
+
+    Usually just one. After an opening call it is the call or the first word of the song
+    itself, because "O Re Piya" starts on O but "Aa kesariya" is Kesariya to most people.
+    """
+    words = extract_words(translit_text)
+    if not words:
+        return []
+    # extract_words drops "oh" and "aah", but they are the same call as "o" and "aa".
+    opening = re.findall(r"[a-z]+", translit_text.lower())[0]
+    if OPENING_CALL.fullmatch(opening):
+        starts = [opening] + [w for w in words if not OPENING_CALL.fullmatch(w)][:1]
+    else:
+        starts = [words[0]]
+    return [(_sound_from_word(w, from_end=False), w) for w in starts]
+
+
+def first_sound_for(target_sound: Optional[str], translit_text: str) -> Tuple[str, str]:
+    """The start of the line that answers the target, or the plain start if none does."""
+    starts = get_first_sounds(translit_text)
+    fits = [s for s in starts if target_sound and sounds_match(target_sound, s[0])]
+    return (fits or starts or [("", "")])[0]
 
 
 def get_last_sound(translit_text: str) -> Tuple[str, str]:

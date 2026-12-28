@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from backend import main, sarvam_client
 from backend.dedup import find_duplicate_song
 from backend.game import CLIP_SECONDS, MAX_HINTS, WIN_SCORE, GameManager
-from backend.phonetics import SOUND_SCRIPT_HINTS, get_first_sound, get_last_sound, how_hard, sounds_match
+from backend.phonetics import SOUND_SCRIPT_HINTS, first_sound_for, get_first_sound, get_first_sounds, get_last_sound, how_hard, sounds_match
 from backend.sarvam_client import SarvamClient
 from backend.songbank import SongBank, song_key, title_was_sung
 
@@ -37,6 +37,33 @@ class TestSounds(unittest.TestCase):
                  "high": "H", "know": "N", "yellow": "L", "though": "TH"}
         for word, sound in cases.items():
             self.assertEqual(get_last_sound(word)[0], sound, word)
+
+    def test_an_opening_call_leaves_the_song_its_own_letter(self) -> None:
+        for line, sounds in {
+            "Aa kesariya tera ishq hai": "A K", "O o jaane jaana": "O J", "Hey jaana": "H J", "Arre deewano": "A D",
+            "Ae dil hai mushkil": "A D", "Aaaa kabira": "A K",
+            "Oh jaane jaana": "O J", "Aah kesariya": "A K", "Oh oh": "O", "Hmm kabira": "K", "La la la kabira": "K",
+            # Real first words, however much they look like a call
+            "Aaja nachle": "A", "Aayega aayega": "A", "Hosanna hosanna": "H", "Aa": "A", "Kesariya": "K", "Ek o jaana": "E",
+        }.items():
+            self.assertEqual(" ".join(s for s, _ in get_first_sounds(line)), sounds, line)
+        self.assertEqual(first_sound_for("K", "Aa kesariya"), ("K", "kesariya"))
+        self.assertEqual(first_sound_for("A", "Aa kesariya"), ("A", "aa"))
+        self.assertEqual(first_sound_for(None, "Aa kesariya"), ("A", "aa"))
+        self.assertEqual(first_sound_for("K", ""), ("", ""))
+
+    def test_an_opening_call_in_a_game(self) -> None:
+        for target, fits in (("K", True), ("KH", True), ("A", True), ("T", False)):
+            gm = mock_manager()
+            room, player = gm.create_room("Asha")
+            room.target_sound = target
+            result = run(gm.process_turn(room, player, "Aa kesariya"))
+            self.assertEqual(result["accepted"], fits, target)
+            if fits:
+                self.assertEqual(result["first_sound"], "A" if target == "A" else "K")
+                self.assertEqual((result["song_title"], result["next_sound"]), ("Kesariya", "Y"))
+            else:
+                self.assertIn('"aa" starts with "A" and "kesariya" starts with "K"', result["message"])
 
     def test_aspirated_sounds_accept_their_plain_partner(self) -> None:
         self.assertTrue(sounds_match("KH", "K"))

@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 from .dedup import find_duplicate_song
-from .phonetics import get_first_sound, get_last_sound, get_script_hints, sounds_match
+from .phonetics import first_sound_for, get_first_sounds, get_last_sound, get_script_hints, sounds_match
 from .sarvam_client import LANGUAGE_LABELS, MY_TURN_TEMPLATES, SarvamClient, build_announcement_text
 from .songbank import Song
 
@@ -262,7 +262,7 @@ class GameManager:
         self, room: Room, player: Player, translit_text: str, detected_language: str
     ) -> Dict[str, Any]:
         cleaned = (translit_text or "").strip()[:500]
-        first_sound, first_word = get_first_sound(cleaned)
+        first_sound, first_word = first_sound_for(room.target_sound, cleaned)
         last_sound, last_word = get_last_sound(cleaned)
         heard = {
             "transcript": cleaned,
@@ -277,9 +277,10 @@ class GameManager:
                 room, player, "stt", "Couldn't hear any words! Try singing a little louder.", transcript=cleaned
             )
         if room.target_sound and not sounds_match(room.target_sound, first_sound):
+            starts = " and ".join(f'"{word}" starts with "{sound}"' for sound, word in get_first_sounds(cleaned))
             return self._reject(
                 room, player, "sound_match",
-                f'Nope! We needed "{room.target_sound}", but "{first_word}" starts with "{first_sound}".',
+                f'Nope! We needed "{room.target_sound}", but {starts}.',
                 expected_sound=room.target_sound, **heard,
             )
 
@@ -317,7 +318,7 @@ class GameManager:
         self, room: Room, player: Player, line: str, title: Optional[str], language: str, points: int,
         about: Optional[str] = None, unverified: bool = False, ai_song: Optional[Song] = None,
     ) -> Dict[str, Any]:
-        first_sound, first_word = get_first_sound(line)
+        first_sound, first_word = first_sound_for(room.target_sound, line)
         # What was sung last counts, not the title. The AI's clip has its own last words.
         sung = (self.bank.ending(ai_song) if ai_song else None) or line
         last_sound, last_word = get_last_sound(sung)
