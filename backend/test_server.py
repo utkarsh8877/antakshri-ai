@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import httpx
@@ -883,6 +885,16 @@ class TestApi(unittest.TestCase):
     def test_the_page_answers_link_previews(self) -> None:
         self.assertNotEqual(self.http.head("/").status_code, 405)
         self.assertEqual(self.http.head("/api/nothing").status_code, 404)
+
+    def test_browsers_check_for_a_new_page_after_an_update(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            site = Path(folder).resolve()
+            (site / "index.html").write_text("<p>game</p>")
+            (site / "icon.png").write_bytes(b"x")
+            with mock.patch.object(main, "FRONTEND_DIST", site):
+                for path in ("/", "/index.html", "/any/link"):
+                    self.assertEqual(self.http.get(path).headers.get("cache-control"), "no-cache", path)
+                self.assertNotIn("cache-control", self.http.get("/icon.png").headers)
 
     def test_files_outside_the_site_are_not_served(self) -> None:
         for path in ("..%2f..%2fREADME.md", "..%2f..%2fbackend%2frequirements.txt", "%2fetc%2fpasswd"):
