@@ -441,6 +441,11 @@ if (FRONTEND_DIST / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="assets")
 
 
+def page(path: Path) -> FileResponse:
+    # Without this a browser may go on showing the old game after an update. "no-cache" means check first.
+    return FileResponse(str(path), headers={"Cache-Control": "no-cache"} if path.suffix == ".html" else None)
+
+
 @app.api_route("/{full_path:path}", methods=["GET", "HEAD"])  # some link previews ask with HEAD first
 def serve_spa(full_path: str) -> Any:
     if full_path.startswith(("api/", "ws/")):
@@ -448,8 +453,8 @@ def serve_spa(full_path: str) -> Any:
     candidate = (FRONTEND_DIST / full_path).resolve()
     # "../" in the URL must never reach files outside the built site.
     if FRONTEND_DIST in candidate.parents and candidate.is_file():
-        return FileResponse(str(candidate))
+        return page(candidate)
     index_file = FRONTEND_DIST / "index.html"
     if index_file.is_file():
-        return FileResponse(str(index_file))
+        return page(index_file)
     return {"ok": True, "message": "Antakshri AI API is running. Build frontend/dist to serve the UI."}
