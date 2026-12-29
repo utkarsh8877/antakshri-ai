@@ -2,7 +2,7 @@
 
 A multiplayer antakshari game for the browser. You sing a line in any of 11 languages, and the game works out the sound your song ended on and passes it to the next player.
 
-**[Play it](https://antakshri-ai.onrender.com)** · [How it works](#how-it-works) · [Run it locally](#getting-started) · [Report a problem](https://github.com/utkarsh8877/antakshri-ai/issues)
+**[Play it](https://antakshri-ai.onrender.com)** · [Sarvam models](#sarvam-models) · [How it works](#how-it-works) · [Run it locally](#getting-started) · [Report a problem](https://github.com/utkarsh8877/antakshri-ai/issues)
 
 ![Three phones in one room. Riya sang Kabira, so the next song starts with R, shown in Devanagari, Gurmukhi and Tamil script.](docs/one-room-three-scripts.png)
 
@@ -52,6 +52,22 @@ The first to 60 wins, but you can't reach 60 on a guess. A turn lasts 60 seconds
 | Easy | 90s | can't think of a song about 3 turns in 10, and leaves you easier letters |
 | Medium | 60s | answers as long as it has a song left |
 | Hard | 40s | earns the bonus for songs in a row, and leaves you harder letters |
+
+## Sarvam models
+
+Five Sarvam models run the game, all with one API key.
+
+| Model | What it does here | When it runs |
+|---|---|---|
+| **Saaras v4** (speech to text) | Writes down what was sung in Latin letters, whatever the language | Every sung line. Typed lines skip it |
+| **Sarvam 105B** (chat) | Decides if a line is a real song, one it's unsure of, or gibberish, and names the song if it's sure | Only when the song isn't on our list |
+| **Sarvam Prism** (scoring) | Scores how likely a line is to be gibberish or just someone talking | Alongside 105B |
+| **Bulbul v3** (text to speech) | Names the song, if we know it, and calls the next sound in the next player's language | After each accepted song |
+| **Mayura v1** (translation) | Translates the note about a song for each language in the room | When the song has a note |
+
+No model decides the letter. Code does that, so the same line always gets the same ruling.
+
+If a model fails, the game carries on. Without Prism, 105B's verdict stands. Without 105B, a line can still count for 5 points. Without Mayura, the note stays in English.
 
 ## How it works
 
