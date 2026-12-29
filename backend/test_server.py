@@ -8,11 +8,13 @@ import unittest
 from unittest import mock
 
 import httpx
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend import main, sarvam_client
+from backend import limits, main, sarvam_client
 from backend.dedup import find_duplicate_song
 from backend.game import CLIP_LOADING_SECONDS, CLIP_SECONDS, WIN_SCORE, GameManager
+from backend.limits import DailyCap, RateLimiter, visitor_ip
 from backend.phonetics import SOUND_SCRIPT_HINTS, first_sound_for, get_first_sound, get_first_sounds, get_last_sound, how_hard, sounds_match
 from backend.sarvam_client import SarvamClient
 from backend.songbank import SongBank, song_key, title_was_sung
@@ -656,6 +658,56 @@ class TestBroadcast(unittest.TestCase):
         run(play())
 
 
+class TestLimits(unittest.TestCase):
+    def refused(self, check, *args):
+        try:
+            check(*args)
+        except HTTPException as exc:
+            self.assertEqual(exc.status_code, 429)
+            return exc
+        return None
+
+    def test_a_few_quick_tries_then_a_steady_pace(self) -> None:
+        limiter = RateLimiter(burst=4, per_seconds=20)
+        with mock.patch.object(limits.time, "monotonic", return_value=100.0) as clock:
+            self.assertEqual([bool(self.refused(limiter.check, "a")) for _ in range(5)], [False] * 4 + [True])
+            self.assertEqual(self.refused(limiter.check, "a").headers["Retry-After"], "5")
+            self.assertIsNone(self.refused(limiter.check, "b"))  # someone else isn't held up
+            clock.return_value = 104.0
+            self.assertIn("in 1s", self.refused(limiter.check, "a").detail)
+            clock.return_value = 105.0  # being refused didn't push the wait back
+            self.assertIsNone(self.refused(limiter.check, "a"))
+            self.assertIsNotNone(self.refused(limiter.check, "a"))
+            limiter.tidy()
+            self.assertEqual(list(limiter.buckets), ["a"])  # b has all four back
+            clock.return_value = 9999.0
+            limiter.tidy()
+            self.assertEqual(limiter.buckets, {})
+
+    def test_the_daily_cap_starts_again_at_midnight_in_india(self) -> None:
+        cap = DailyCap(2)
+        midnight = 20000 * 86400 - 5.5 * 3600
+        with mock.patch.object(limits.time, "time", return_value=midnight - 1) as clock:
+            self.assertEqual([bool(self.refused(cap.check)) for _ in range(3)], [False, False, True])
+            clock.return_value = midnight
+            self.assertIsNone(self.refused(cap.check))
+        no_cap = DailyCap(0)
+        self.assertFalse(any(self.refused(no_cap.check) for _ in range(50)))
+
+    def test_whose_address_is_trusted(self) -> None:
+        def ip(host, on_render=False, **headers):
+            request = mock.Mock(headers={k.replace("_", "-"): v for k, v in headers.items()}, client=mock.Mock(host=host))
+            with mock.patch.dict("os.environ", {"RENDER": "true" if on_render else ""}):
+                return visitor_ip(request)
+
+        self.assertEqual(ip("10.0.0.1", True, cf_connecting_ip="8.8.8.8", x_forwarded_for="1.1.1.1"), "8.8.8.8")
+        self.assertIsNone(ip("10.0.0.1", True, x_forwarded_for="1.1.1.1"))  # never lump everyone under the proxy
+        self.assertEqual(ip("9.9.9.9", cf_connecting_ip="8.8.8.8"), "9.9.9.9")  # easy to fake anywhere else
+        self.assertIsNone(ip("127.0.0.1"))
+        self.assertEqual(ip("2606:4700:1:2::5"), ip("2606:4700:1:2:ffff::9"))
+        self.assertNotEqual(ip("2606:4700:1:2::5"), ip("2606:4700:1:3::5"))
+
+
 class TestApi(unittest.TestCase):
     def setUp(self) -> None:
         patcher = mock.patch.object(main.sarvam, "mock_mode", True)
@@ -809,6 +861,67 @@ class TestApi(unittest.TestCase):
         self.join(code)
         self.assertEqual(self.sing(code, headers, "rowdy baby", seconds="9999")[1]["replay"]["seconds"], 30)
 
+    def test_sending_song_after_song_is_stopped_before_it_costs_anything(self) -> None:
+        code, host = self.create()
+        friend = self.join(code)
+        room = main.manager.get_room(code)
+        room.target_sound, room.turn_deadline = "Z", time.time() + 30
+        url = f"/api/rooms/{code}/sing-audio"
+        clip = {"audio": ("a.webm", b"x")}
+        heard = mock.AsyncMock(return_value={"transcript": "rowdy baby", "language_code": "hi-IN"})
+        with mock.patch.object(main.sarvam, "transcribe_audio", heard):
+            for _ in range(6):  # out of turn, so none of the friend's tries are used
+                self.assertEqual(self.http.post(url, files=clip, headers=friend).status_code, 200)
+            for _ in range(4):
+                self.assertEqual(self.http.post(url, files=clip, headers=host).json()["gate_failed"], "sound_match")
+            self.http.post(f"/api/rooms/{code}/recording", headers=host)
+            self.assertIsNotNone(room.seconds_kept)
+            res = self.http.post(url, files=clip, headers=host)
+        self.assertEqual((res.status_code, heard.await_count), (429, 4))
+        self.assertIn("Too fast", res.json()["detail"])
+        self.assertIsNone(room.seconds_kept)  # the clock runs again
+        self.assertFalse(room.busy)
+        typed = self.http.post(f"/api/rooms/{code}/sing-text", json={"translit_text": "zindagi"}, headers=host)
+        self.assertEqual(typed.status_code, 429)  # typing shares the same tries
+        self.http.post(f"/api/rooms/{code}/skip", headers=host)  # passing the mic still works
+        self.assertTrue(self.sing(code, friend, "zindagi")[0]["accepted"])
+
+    def test_network_and_daily_limits_reach_the_routes(self) -> None:
+        body = {"translit_text": "rowdy baby"}
+        with mock.patch.object(main, "visitor_ip", return_value="8.8.8.8"):
+            with mock.patch.object(main, "network_rooms", RateLimiter(1, 60)):
+                code, headers = self.create()
+                self.assertEqual(self.http.post("/api/rooms", json={"host_name": "A"}).status_code, 429)
+            with mock.patch.object(main, "network_songs", RateLimiter(1, 60)):
+                main.network_songs.check("8.8.8.8")
+                self.assertEqual(self.http.post(f"/api/rooms/{code}/sing-text", json=body, headers=headers).status_code, 429)
+        with mock.patch.object(main, "songs_today", DailyCap(1)):
+            main.songs_today.check()
+            res = self.http.post(f"/api/rooms/{code}/sing-text", json=body, headers=headers)
+        self.assertEqual(res.status_code, 429)
+        self.assertIn("tomorrow", res.json()["detail"])
+
+    def test_two_uploads_at_once_are_checked_once(self) -> None:
+        code, headers = self.create()
+        room = main.manager.get_room(code)
+        player = room.players[0]
+        heard = mock.AsyncMock(return_value={"transcript": "", "language_code": "hi-IN"})
+
+        async def slow_read(_):
+            await asyncio.sleep(0.01)  # as a big file does
+            return b"x"
+
+        async def both():
+            clips = [mock.Mock(read=slow_read, content_type="audio/webm", filename="a") for _ in range(2)]
+            request = mock.Mock(headers={}, client=None)
+            return await asyncio.gather(
+                *(main.sing_audio(code, request, "unknown", 1.0, clip, player.token) for clip in clips)
+            )
+
+        with mock.patch.object(main.sarvam, "transcribe_audio", heard):
+            run(both())
+        self.assertEqual(heard.await_count, 1)
+
     def test_reactions_reach_the_room(self) -> None:
         code, headers = self.create()
         url = f"/api/rooms/{code}/react"
@@ -821,6 +934,8 @@ class TestApi(unittest.TestCase):
 
     def test_failed_transcription_is_a_friendly_message(self) -> None:
         code, headers = self.create()
+        main.manager.get_room(code).turn_deadline = time.time() + 30
+        self.http.post(f"/api/rooms/{code}/recording", headers=headers)
         with mock.patch.object(main.sarvam, "transcribe_audio", side_effect=httpx.ConnectError("down")):
             res = self.http.post(f"/api/rooms/{code}/sing-audio", files={"audio": ("a.webm", b"x")}, headers=headers)
         self.assertEqual(res.status_code, 200)

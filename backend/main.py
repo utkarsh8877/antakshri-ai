@@ -4,17 +4,19 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
+import os
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, AsyncIterator, Dict, List, Literal, Optional, Set, Tuple
 
-from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .game import LEVEL_SECONDS, GameManager, Player, Room
+from .limits import DailyCap, RateLimiter, visitor_ip
 from .sarvam_client import LANGUAGE_LABELS, SarvamClient
 
 logger = logging.getLogger("antakshri")
@@ -25,6 +27,12 @@ REACTIONS = {"👏", "😂", "🔥", "❤️"}
 REACTION_GAP_SECONDS = 0.15  # per player, so nobody can flood the room
 AI_THINKING_SECONDS = 1.5
 SEND_SECONDS = 15  # a phone that takes longer is dropped, and reconnects by itself
+
+# Every checked song costs Sarvam credit. Friends on one Wi-Fi share an address, so those limits are loose.
+player_songs = RateLimiter(burst=4, per_seconds=20)
+network_songs = RateLimiter(burst=40, per_seconds=60)
+network_rooms = RateLimiter(burst=30, per_seconds=10 * 60)
+songs_today = DailyCap(int(os.getenv("DAILY_SONG_LIMIT") or 2000))
 
 sarvam = SarvamClient()
 manager = GameManager(sarvam)
@@ -110,6 +118,8 @@ async def turn_clock() -> None:
     """Pass the mic when a turn runs out."""
     while True:
         await asyncio.sleep(1)
+        for limiter in (player_songs, network_songs, network_rooms):
+            limiter.tidy()
         for room in list(manager.rooms.values()):
             try:
                 if manager.expired(room):
@@ -179,6 +189,19 @@ def need_started(room_code: str, token: Optional[str]) -> Tuple[Room, Player]:
     return room, player
 
 
+async def check_song_limits(room: Room, player: Player, request: Request) -> None:
+    """Call this just before a song is checked, so tapping out of turn doesn't use up a try."""
+    try:
+        player_songs.check(player.token)
+        network_songs.check(visitor_ip(request))
+        songs_today.check()
+    except HTTPException:
+        if room.seconds_kept is not None:  # the clock was paused for this song
+            manager.recording_over(room)
+            await send_room(room)
+        raise
+
+
 def joined(room: Room, player: Player) -> Dict[str, Any]:
     return {"room": room.to_dict(), "player": player.to_dict(), "token": player.token}
 
@@ -189,11 +212,12 @@ def health() -> Dict[str, Any]:
 
 
 @app.post("/api/rooms")
-async def create_room(body: CreateRoomRequest) -> Dict[str, Any]:
+async def create_room(body: CreateRoomRequest, request: Request) -> Dict[str, Any]:
     if body.mode not in ("group", "solo"):
         raise HTTPException(status_code=422, detail="Mode must be group or solo")
     if body.level not in LEVEL_SECONDS:
         raise HTTPException(status_code=422, detail="Level must be easy, medium or hard")
+    network_rooms.check(visitor_ip(request))
     return joined(*manager.create_room(body.host_name, body.language_code, body.avatar, body.mode, body.level))
 
 
@@ -234,9 +258,11 @@ async def leave_room(room_code: str, x_player_token: Optional[str] = Header(None
 
 @app.post("/api/rooms/{room_code}/sing-text")
 async def sing_text(
-    room_code: str, body: SingTextRequest, x_player_token: Optional[str] = Header(None)
+    room_code: str, body: SingTextRequest, request: Request, x_player_token: Optional[str] = Header(None)
 ) -> Dict[str, Any]:
     room, player = need_started(room_code, x_player_token)
+    if room.current_player is player and not room.busy and not room.winner_id:
+        await check_song_limits(room, player, request)
     result = await manager.process_turn(room, player, body.translit_text, body.language_code)
     await publish_turn(room, result)
     return result
@@ -255,6 +281,7 @@ async def recording(room_code: str, x_player_token: Optional[str] = Header(None)
 @app.post("/api/rooms/{room_code}/sing-audio")
 async def sing_audio(
     room_code: str,
+    request: Request,
     language_code: str = Form("unknown"),
     seconds: float = Form(0),
     audio: UploadFile = File(...),
@@ -267,26 +294,31 @@ async def sing_audio(
 
     if room.current_player is not player or room.busy:
         return failed("Hold the mic! It's not your turn yet.")
-    audio_bytes = await audio.read(MAX_AUDIO_BYTES + 1)
-    if len(audio_bytes) > MAX_AUDIO_BYTES:
-        return failed("That recording is too big. Sing one short line.")
+    await check_song_limits(room, player, request)
 
     content_type = (audio.content_type or "audio/webm").split(";")[0]
-    room.busy = True  # stops the clock while Saaras listens
+    problem = ""
+    room.busy = True  # stops the clock while Saaras listens, and any second upload
     try:
-        stt = await sarvam.transcribe_audio(
-            audio_bytes=audio_bytes,
-            filename=audio.filename or "singing.webm",
-            content_type=content_type,
-            language_code=language_code or "unknown",
-            keyterms=manager.bank.titles_for(room.target_sound),
-        )
+        audio_bytes = await audio.read(MAX_AUDIO_BYTES + 1)
+        if len(audio_bytes) > MAX_AUDIO_BYTES:
+            problem = "That recording is too big. Sing one short line."
+        else:
+            stt = await sarvam.transcribe_audio(
+                audio_bytes=audio_bytes,
+                filename=audio.filename or "singing.webm",
+                content_type=content_type,
+                language_code=language_code or "unknown",
+                keyterms=manager.bank.titles_for(room.target_sound),
+            )
     except Exception as exc:
         logger.warning("Saaras failed: %s: %s", type(exc).__name__, exc)
-        return failed("Saaras couldn't process that recording. Try again!")
+        problem = "Saaras couldn't process that recording. Try again!"
     finally:
         room.busy = False
         manager.recording_over(room)
+    if problem:
+        return failed(problem)
 
     if stt.get("error") and not stt.get("transcript"):
         return failed(stt["error"])
@@ -348,6 +380,8 @@ async def skip_turn(room_code: str, x_player_token: Optional[str] = Header(None)
         raise HTTPException(status_code=403, detail="Only the player on the mic can pass.")
     if room.busy or room.winner_id or room.current_player.is_ai:
         raise HTTPException(status_code=409, detail="Can't pass right now.")
+    if room.mode == "solo":
+        player_songs.check(player.token)  # Bulbul sings next, and its voice costs credit too
     result = manager.pass_turn(room)
     await publish(room, result)
     return result
