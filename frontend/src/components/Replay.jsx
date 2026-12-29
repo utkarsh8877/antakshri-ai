@@ -1,5 +1,6 @@
 import React from "react";
 import Avatar from "./Avatar.jsx";
+import { GuessList } from "./Guess.jsx";
 
 const REACTIONS = [["👏", "Clap"], ["😂", "Laugh"], ["🔥", "Fire"], ["❤️", "Love"]]; // main.py accepts the same four
 
@@ -10,7 +11,8 @@ export default function Replay({ replay, playing, skipLabel, onSkip, onReact, on
       <Avatar avatar={replay.avatar} />
       <div className="act-info">
         <p>{replay.name} is singing</p>
-        <h2>{replay.line}</h2>
+        {/* With guesses in, the title waits until everyone has listened. */}
+        {replay.guesses.length ? <GuessList guesses={replay.guesses} /> : <h2>{replay.line}</h2>}
         <div className="act-progress">
           {playing && <div style={{ animationDuration: `${replay.seconds}s` }} />}
         </div>

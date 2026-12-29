@@ -32,6 +32,7 @@ SEND_SECONDS = 15  # a phone that takes longer is dropped, and reconnects by its
 player_songs = RateLimiter(burst=4, per_seconds=20)
 network_songs = RateLimiter(burst=40, per_seconds=60)
 network_rooms = RateLimiter(burst=30, per_seconds=10 * 60)
+guess_tries = RateLimiter(burst=6, per_seconds=12)  # free, but each one searches the whole list
 songs_today = DailyCap(int(os.getenv("DAILY_SONG_LIMIT") or 2000))
 
 sarvam = SarvamClient()
@@ -118,7 +119,7 @@ async def turn_clock() -> None:
     """Pass the mic when a turn runs out."""
     while True:
         await asyncio.sleep(1)
-        for limiter in (player_songs, network_songs, network_rooms):
+        for limiter in (player_songs, network_songs, network_rooms, guess_tries):
             limiter.tidy()
         for room in list(manager.rooms.values()):
             try:
@@ -159,6 +160,10 @@ class ReactionRequest(BaseModel):
 
 class HintRequest(BaseModel):
     action: Literal["next", "another", "show"] = "next"
+
+
+class GuessRequest(BaseModel):
+    song: str
 
 
 class SingTextRequest(BaseModel):
@@ -203,7 +208,10 @@ async def check_song_limits(room: Room, player: Player, request: Request) -> Non
 
 
 def joined(room: Room, player: Player) -> Dict[str, Any]:
-    return {"room": room.to_dict(), "player": player.to_dict(), "token": player.token}
+    return {
+        "room": room.to_dict(), "player": player.to_dict(), "token": player.token,
+        "guess": room.guesses.get(player.id),
+    }
 
 
 @app.get("/api/health")
@@ -298,7 +306,8 @@ async def sing_audio(
 
     content_type = (audio.content_type or "audio/webm").split(";")[0]
     problem = ""
-    room.busy = True  # stops the clock while Saaras listens, and any second upload
+    room.busy = True  # stops the clock while Saaras listens, any second upload, and new guesses
+    run_later(hub.broadcast(room.code, {"type": "checking"}))
     try:
         audio_bytes = await audio.read(MAX_AUDIO_BYTES + 1)
         if len(audio_bytes) > MAX_AUDIO_BYTES:
@@ -318,9 +327,11 @@ async def sing_audio(
         room.busy = False
         manager.recording_over(room)
     if problem:
+        run_later(send_room(room))  # the singer tries again, so guesses are open again
         return failed(problem)
 
     if stt.get("error") and not stt.get("transcript"):
+        run_later(send_room(room))
         return failed(stt["error"])
     result = await manager.process_turn(room, player, stt.get("transcript", ""), stt.get("language_code", language_code))
     replay = make_replay(room, result, audio_bytes, content_type, seconds)
@@ -362,6 +373,16 @@ async def react(room_code: str, body: ReactionRequest, x_player_token: Optional[
         player.reacted_at = now
         await hub.broadcast(room.code, {"type": "reaction", "emoji": body.emoji, "name": player.name})
     return {"ok": True}
+
+
+@app.post("/api/rooms/{room_code}/guess")
+async def guess(room_code: str, body: GuessRequest, x_player_token: Optional[str] = Header(None)) -> Dict[str, Any]:
+    room, player = need_started(room_code, x_player_token)
+    guess_tries.check(player.token)
+    result = manager.guess(room, player, body.song)
+    if result["ok"]:
+        await send_room(room)
+    return result
 
 
 @app.post("/api/rooms/{room_code}/hint")

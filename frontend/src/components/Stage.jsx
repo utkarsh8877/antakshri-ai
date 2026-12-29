@@ -3,6 +3,7 @@ import { DEMO_CLIPS } from "../lib/languages.js";
 import AiPerformance from "./AiPerformance.jsx";
 import Avatar from "./Avatar.jsx";
 import GameOver from "./GameOver.jsx";
+import GuessPanel, { GuessList } from "./Guess.jsx";
 import Handoff from "./Handoff.jsx";
 import HintPanel from "./HintPanel.jsx";
 import MicRecorder from "./MicRecorder.jsx";
@@ -74,6 +75,7 @@ export default function Stage({
   typedLyric, setTypedLyric,
   onSkipPerformance, onRecordStart, onRecordStop, onAudio, onText, onPass, onRestart,
   onReact, onReplaysOff,
+  guess, checking, sameRoom, onGuess,
 }) {
   const [listening, setListening] = useState(false);
 
@@ -111,7 +113,8 @@ export default function Stage({
     ? "Your turn"
     : aiIsThinking
     ? "Bulbul is finding a song"
-    : `${room.current_player_name || "Your friend"} is on the mic`;
+    : `${room.current_player_name || "Your friend"} is ${room.singing ? "singing" : "on the mic"}`;
+  const canGuess = !isMyTurn && room.mode === "group" && room.target_sound;
   const said = feedback?.announcement_text;
 
   return (
@@ -132,23 +135,26 @@ export default function Stage({
           </p>
         )}
         {feedback && <Feedback feedback={feedback} byAi={room.players.find((p) => p.id === feedback.player_id)?.is_ai} />}
+        {feedback?.guesses?.length > 0 && <GuessList guesses={feedback.guesses} revealed />}
       </div>
+
+      {canGuess && <GuessPanel key={room.round_number} {...{ room, me, guess, checking, sameRoom, onGuess }} />}
 
       {aiIsThinking ? (
         <div className="thinking" aria-hidden="true">
           <Avatar avatar="🐦" />
           <span /><span /><span />
         </div>
-      ) : <div className="controls">
+      ) : <div className={`controls ${canGuess ? "controls--guess" : ""}`}>
         {isMyTurn && <HintPanel room={room} disabled={busy || singing} onListening={setListening} />}
-        <MicRecorder
+        {!canGuess && <MicRecorder
           disabled={!isMyTurn}
           isBusy={busy}
           shared={room.players.filter((p) => !p.is_ai).length > 1}
           onStart={onRecordStart}
           onStop={onRecordStop}
           onAudioReady={onAudio}
-        />
+        />}
         {canPass && (
           <button type="button" className="side-btn side-btn--pass" onClick={onPass} disabled={busy || singing}>
             {isMyTurn ? "Pass" : "Pass for them"}

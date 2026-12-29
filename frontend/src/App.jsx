@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import ChooseMode from "./components/ChooseMode.jsx";
 import Confetti from "./components/Confetti.jsx";
+import { beforeReveal } from "./components/Guess.jsx";
 import Home from "./components/Home.jsx";
 import InviteDialog from "./components/Invite.jsx";
 import Lobby from "./components/Lobby.jsx";
@@ -18,6 +19,7 @@ import {
   markRecording,
   restartGame,
   resumeRoom,
+  sendGuess,
   sendReaction,
   setToken,
   skipTurn,
@@ -59,6 +61,8 @@ export default function App() {
 
   const [typedLyric, setTypedLyric] = useState("");
   const [singing, setSinging] = useState(false);
+  const [guess, setGuess] = useState(null); // mine, which only counts while room.guessed has me
+  const [checking, setChecking] = useState(false); // someone's recording is being checked
 
   const countdown = useCountdown(room?.startsAt); // null until the host starts, 0 once the game is on
 
@@ -122,6 +126,7 @@ export default function App() {
       ws.onmessage = (event) => {
         const msg = JSON.parse(event.data);
         if (msg.room) setRoom(msg.room);
+        if (msg.room || msg.type === "checking") setChecking(msg.type === "checking");
         if (msg.type === "singing") skipPerformance(); // or the singer's mic hears this phone
         if (msg.type === "reaction") floatReaction(msg);
         if (msg.type === "turn_result") {
@@ -165,6 +170,7 @@ export default function App() {
       name: msg.player_name,
       avatar: msg.player_avatar,
       line: msg.song_title || `“${msg.transcript}”`,
+      guesses: msg.guesses ?? [],
     };
     const onStart = () => setPerformance((p) => p && { ...p, playing: true });
     setPerformance(replay ? { replay, playing: false } : act ? { ...act, playing: false } : null);
@@ -203,6 +209,8 @@ export default function App() {
     setToken(res.token);
     saveSession(res.room.code, res.token);
     setMe(res.player);
+    setGuess(res.guess);
+    setChecking(false);
     setRoom(res.room);
     setFeedback(null);
     replace("play"); // where leaving the game leads
@@ -287,6 +295,12 @@ export default function App() {
     if (res?.accepted) setTypedLyric("");
   }
 
+  async function handleGuess(song) {
+    const res = await sendGuess(room.code, song);
+    if (res.ok) setGuess(res.guess);
+    return res;
+  }
+
   async function handleLeave() {
     await leaveRoom(room.code).catch(() => {});
     exitRoom();
@@ -305,6 +319,9 @@ export default function App() {
   const isHost = Boolean(me) && host?.id === me.id;
   // The host can also pass for a friend who has gone quiet.
   const canPass = isMyTurn || (isHost && room.mode === "group" && !room.winner && !performance);
+  // While friends listen, nothing on the page may give away whose guess was right.
+  const unheard = performance?.replay?.guesses;
+  const shownRoom = room && unheard?.length ? beforeReveal(room, unheard) : room;
   const isMock = health?.sarvam?.mock_mode ?? false;
 
   if (!room) {
@@ -346,7 +363,7 @@ export default function App() {
         </div>
       </header>
 
-      <Scoreboard room={room} me={me} singerId={singerId} hostId={countdown === 0 ? null : host.id} />
+      <Scoreboard room={shownRoom} me={me} singerId={singerId} hostId={countdown === 0 ? null : host.id} />
 
       {countdown !== 0 ? (
         <Lobby
@@ -359,7 +376,9 @@ export default function App() {
       ) : (
         <Stage
           {...{ room, me, performance, feedback, busy, singing, isMock, isMyTurn, aiIsThinking, canPass }}
-          {...{ typedLyric, setTypedLyric }}
+          {...{ typedLyric, setTypedLyric, guess, checking }}
+          sameRoom={!hearFriends}
+          onGuess={handleGuess}
           onSkipPerformance={skipPerformance}
           onRecordStart={() => {
             stopAudio(); // so the mic never hears Bulbul
@@ -377,7 +396,8 @@ export default function App() {
       )}
 
       <SongChain
-        {...{ room, me }}
+        room={shownRoom}
+        me={me}
         replaysOff={room.mode === "group" && !hearFriends}
         onReplaysOn={() => chooseReplays(true)}
       />

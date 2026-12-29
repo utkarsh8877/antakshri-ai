@@ -443,6 +443,85 @@ class TestModes(unittest.TestCase):
         self.assertIsNone(gm.get_room(room.code))
 
 
+class TestGuesses(unittest.TestCase):
+    def setUp(self) -> None:
+        self.manager = mock_manager()
+        self.room, self.singer = self.manager.create_room("Riya")
+        self.simran = self.room.add_player("Simran")
+        self.arjun = self.room.add_player("Arjun")
+        self.room.target_sound = "K"
+
+    def guess(self, player, text):
+        return self.manager.guess(self.room, player, text)
+
+    def sing(self, line, **verdict):
+        """Riya sings, and the song check answers as given."""
+        checked = {"is_real_song": True, "song_title": None, **verdict}
+        with mock.patch.object(self.manager.sarvam, "verify_real_song", mock.AsyncMock(return_value=checked)):
+            return run(self.manager.process_turn(self.room, self.singer, line, "hi-IN"))
+
+    def test_the_right_song_scores_five_and_a_fair_try_one(self) -> None:
+        self.assertEqual(self.guess(self.simran, "kabiraa")["guess"], "Kabira")
+        self.assertTrue(self.guess(self.arjun, "kesariya")["listed"])
+        self.assertEqual(sorted(self.room.to_dict()["guessed"]), sorted([self.simran.id, self.arjun.id]))
+        self.assertNotIn("Kabira", json.dumps(self.room.to_dict()))  # secret until the song is accepted
+        res = self.sing("kabira kabira", song_title="Kabira")
+        self.assertEqual([(g["name"], g["right"], g["points"]) for g in res["guesses"]], [("Simran", True, 5), ("Arjun", False, 1)])
+        self.assertEqual([p.score for p in self.room.players], [10, 5, 1])
+        self.assertEqual(self.room.to_dict()["guessed"], [])  # a fresh start for the next song
+
+    def test_songs_that_are_not_on_the_list(self) -> None:
+        self.assertFalse(self.guess(self.simran, "khoya hua sitara")["listed"])
+        self.guess(self.arjun, "kuch aur gaana hai")
+        res = self.sing("khoya hua sitara mera", unverified=True)  # nobody can name it, so the words decide
+        self.assertEqual({g["name"]: g["points"] for g in res["guesses"]}, {"Simran": 5, "Arjun": 0})
+
+    def test_short_common_words_do_not_match_an_unnamed_song(self) -> None:
+        self.guess(self.simran, "ki hai")
+        self.assertFalse(self.sing("kya baat ki hai tumne", unverified=True)["guesses"][0]["right"])
+
+    def test_who_may_guess_and_what(self) -> None:
+        for player, text in ((self.singer, "kabira"), (self.simran, "zinda"), (self.simran, "  "), (self.simran, "\u0915\u092c\u0940\u0930\u093e")):
+            self.assertFalse(self.guess(player, text)["ok"], text)
+        self.room.busy = True  # the recording has arrived
+        self.assertIn("closed", self.guess(self.simran, "kabira")["message"])
+        self.room.busy = False
+        self.room.target_sound = None  # the opening song can be anything
+        self.assertFalse(self.guess(self.simran, "kabira")["ok"])
+        self.assertEqual(self.room.guesses, {})
+
+    def test_a_song_already_sung_is_refused(self) -> None:
+        self.sing("kabira kabira", song_title="Kabira")
+        self.room.target_sound = "K"
+        self.assertIn("already sung", self.guess(self.singer, "kabira")["message"])
+
+    def test_a_guess_can_be_changed_and_survives_a_wrong_letter(self) -> None:
+        self.guess(self.simran, "kesariya")
+        self.guess(self.simran, "kabira")
+        self.assertEqual(self.sing("zindagi")["gate_failed"], "sound_match")
+        self.assertEqual(self.room.guesses, {self.simran.id: "Kabira"})
+        self.assertTrue(self.guess(self.arjun, "kesariya")["ok"])
+
+    def test_guesses_close_once_a_refused_song_has_been_heard(self) -> None:
+        self.assertEqual(self.sing("kata pata zata", is_real_song=False)["gate_failed"], "real_song")
+        self.assertFalse(self.guess(self.simran, "kabira")["ok"])
+        self.manager.pass_turn(self.room)
+        self.assertTrue(self.guess(self.arjun, "kabira")["ok"])
+
+    def test_guessing_alone_cannot_win(self) -> None:
+        self.simran.score, self.arjun.score = WIN_SCORE - 2, WIN_SCORE - 1
+        self.guess(self.simran, "kabira")
+        self.guess(self.arjun, "kabira")
+        self.sing("kabira kabira", song_title="Kabira")
+        self.assertEqual((self.simran.score, self.arjun.score), (WIN_SCORE - 1, WIN_SCORE - 1))
+        self.assertIsNone(self.room.winner_id)
+
+    def test_a_friend_who_leaves_takes_their_guess(self) -> None:
+        self.guess(self.simran, "kabira")
+        self.manager.leave_room(self.room, self.simran)
+        self.assertEqual(self.sing("kabira kabira", song_title="Kabira")["guesses"], [])
+
+
 class TestSarvamCalls(unittest.TestCase):
     """The live code path, with Sarvam's replies faked."""
 
@@ -931,6 +1010,21 @@ class TestApi(unittest.TestCase):
             for _ in range(2):  # the second comes too soon to count
                 self.assertEqual(self.http.post(url, json={"emoji": "🔥"}, headers=headers).status_code, 200)
         sent.assert_awaited_once_with(code, {"type": "reaction", "emoji": "🔥", "name": "A"})
+
+    def test_guessing_over_the_api(self) -> None:
+        code, headers = self.create()
+        friend = self.join(code)
+        main.manager.get_room(code).target_sound = "R"
+        url = f"/api/rooms/{code}/guess"
+        self.assertEqual(self.http.post(url, json={"song": "rowdy baby"}).status_code, 403)
+        with self.http.websocket_connect(f"/ws/{code}") as phone:
+            phone.receive_json()
+            self.assertEqual(self.http.post(url, json={"song": "rowdy baby"}, headers=friend).json()["guess"], "Rowdy Baby")
+            self.assertEqual(len(phone.receive_json()["room"]["guessed"]), 1)
+        # A refreshed page gets its own guess back, and nobody else's
+        self.assertEqual(self.http.get(f"/api/rooms/{code}", headers=friend).json()["guess"], "Rowdy Baby")
+        self.assertIsNone(self.http.get(f"/api/rooms/{code}", headers=headers).json()["guess"])
+        self.assertTrue(self.sing(code, headers, "rowdy baby")[1]["guesses"][0]["right"])
 
     def test_failed_transcription_is_a_friendly_message(self) -> None:
         code, headers = self.create()

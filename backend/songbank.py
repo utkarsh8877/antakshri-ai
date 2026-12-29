@@ -9,6 +9,7 @@ import random
 import re
 from dataclasses import dataclass
 from difflib import SequenceMatcher
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
@@ -29,6 +30,7 @@ LANGUAGE_NAMES = {
 NEAR_MATCH, NEAR_LEAD = 0.7, 0.1
 
 
+@lru_cache(maxsize=4096)  # every lookup goes through every title
 def _loose(text: str) -> str:
     """Spelling-tolerant key: 'Chhaiyyaa' and 'chaiya' collapse to the same letters."""
     out = re.sub(r"[^a-z0-9 ]", "", (text or "").lower().replace("-", " "))
@@ -45,6 +47,15 @@ def title_was_sung(title: Optional[str], sung_line: str) -> bool:
     return bool(title_words) and all(
         any(SequenceMatcher(None, word, other).ratio() >= 0.8 for other in sung) for word in title_words
     )
+
+
+def same_song(guess: str, title: Optional[str], sung_line: str) -> bool:
+    """Whether a guess that isn't on the list names what was sung. Without a title, the sung words decide."""
+    said = _loose(guess)
+    if title:
+        return SequenceMatcher(None, said, _loose(re.sub(r"\(.*?\)", "", title))).ratio() >= 0.85
+    # Two short common words ("tu hai") turn up in far too many songs to count.
+    return len(said.split()) >= 2 and len(said) >= 8 and title_was_sung(guess, sung_line)
 
 
 @dataclass(frozen=True)

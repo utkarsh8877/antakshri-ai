@@ -21,7 +21,7 @@ Say Riya sings "Kabira" and Simran, who chose Punjabi, is next.
 5. **Bulbul v3** says "Kabira! Hun R ton gaao!" to the room, in Punjabi because Simran is next.
 6. **Mayura v1** translates the "What did they just sing?" card for each player.
 
-In a room, your friends then hear your recording and can send 👏 😂 🔥 ❤️ while it plays. The next player's clock waits until it's over. Recordings are passed on once and not stored by the game. If you're all sitting together, tap "Stop replays" on each phone.
+In a room, your friends can't hear you while you record, so they guess which song you'll pick. Then they hear your recording and can send 👏 😂 🔥 ❤️ while it plays. The next player's clock waits until it's over. If anyone guessed, the title stays hidden until the recording ends. Recordings are passed on once and not stored by the game. If you're all sitting together, tap "Stop replays" on each phone.
 
 ### The referee isn't an AI
 
@@ -44,6 +44,7 @@ Now it can also say it doesn't know. Those songs are accepted for 5 points inste
 | Each song after your first in a row | 5 extra |
 | A hint | costs 2, up to 3 a turn: the album cover, then a clip of the song (the clock waits), then the title |
 | Changing the hint song | free, once a turn |
+| Guessing a friend's song | 5 points if you're right, 1 for another song on the list that fits the letter. You can't reach 60 on a guess |
 | Time | 60 seconds, paused while you sing (90 on easy, 40 on hard) |
 | Leaving Bulbul with no song | 20 points |
 | Winning | first to 60 |

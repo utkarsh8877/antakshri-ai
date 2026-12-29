@@ -41,6 +41,8 @@ export const markRecording = (code) => request(roomPath(code, "/recording"), { m
 export const submitTextTurn = (code, translit_text, language_code = "unknown") =>
   request(roomPath(code, "/sing-text"), { method: "POST", json: { translit_text, language_code } });
 
+export const sendGuess = (code, song) => request(roomPath(code, "/guess"), { method: "POST", json: { song } });
+
 export const sendReaction = (code, emoji) => request(roomPath(code, "/react"), { method: "POST", json: { emoji } });
 
 export function submitAudioTurn(code, blob, seconds) {
