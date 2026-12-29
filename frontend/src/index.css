@@ -344,6 +344,34 @@ h1:focus { outline: none; box-shadow: none; }
 .feedback--buzz { background: #fff; color: var(--ink); animation: shake 0.35s; }
 .feedback--buzz strong { color: var(--pink); font-weight: 800; }
 
+/* Waiting friends guess the song, then see who was right */
+.guess { display: grid; justify-items: center; gap: 10px; width: 100%; max-width: 560px; font-size: 18px; }
+.guess form { display: grid; gap: 8px; width: 100%; }
+.guess form > div { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.guess h3, .guesses h3 { margin: 0; }
+.guess label, .guess h3 { font-size: clamp(21px, 1.8vw, 27px); font-weight: 800; font-stretch: 80%; line-height: 1.1; }
+.guess input { border-color: transparent; }
+.guess .btn { box-shadow: none; }
+.guess [role="alert"] { padding: 8px 14px; border-radius: 8px; background: #fff; color: var(--ink); font-weight: 600; }
+.guess-mine { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 60px; padding: 8px 8px 8px 18px; border-radius: 8px; background: #fff; color: var(--ink); text-align: left; }
+.guess-mine span { overflow-wrap: anywhere; }
+.guess-mine button { flex: none; min-height: 44px; padding: 6px 16px; border: 0; border-radius: 8px; background: var(--ink); color: #fff; font-weight: 700; }
+.guess-others { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.guess-others span { display: flex; }
+.guess-others .avatar { width: 30px; height: 30px; border: 2px solid var(--blue); }
+.guess-others .avatar + .avatar { margin-left: -10px; }
+.guesses { display: grid; justify-items: center; gap: 8px; width: 100%; }
+.guesses h3 { font-size: clamp(24px, 2.2vw, 34px); font-weight: 800; font-stretch: 80%; line-height: 1.05; color: var(--gold); }
+.guesses ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 100%; margin: 0; padding: 0; list-style: none; font-size: 16px; }
+.guesses li { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 4px 12px 4px 4px; border-radius: 99px; background: var(--deep); }
+.guesses li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.guesses li .avatar { width: 28px; height: 28px; border: 0; }
+.guesses li.right { background: var(--gold); color: var(--ink); }
+.replay .guesses { justify-items: inherit; }
+/* A full room's guesses scroll, with the right ones first, and the letter keeps its space. */
+.stage-news .guesses ul { max-height: 80px; overflow-y: auto; }
+.stage-news:has(.guesses) .feedback--old { display: none; }
+
 .controls {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -358,6 +386,8 @@ h1:focus { outline: none; box-shadow: none; }
 .side-btn:disabled { opacity: 0.6; }
 .side-btn--hint { grid-area: hint; justify-self: end; }
 .side-btn--pass { grid-area: pass; justify-self: start; }
+.controls--guess { display: flex; justify-content: center; }
+.controls--guess:empty { display: none; }
 
 /* A hint: the cover, then a clip, then the title */
 .hint-card { grid-area: card; justify-self: center; display: flex; align-items: center; gap: 16px; width: 100%; max-width: 560px; padding: 12px; border-radius: 12px; background: #fff; color: var(--ink); text-align: left; animation: arrive 0.3s ease-out; }
@@ -558,6 +588,9 @@ h1:focus { outline: none; box-shadow: none; }
   .stage:has(.hint-card) .target { min-height: 84px; }
   .stage:has(.hint-card) .target-others, .stage:has(.hint-card) .target > p,
   .stage:has(.hint-card) .said, .stage:has(.hint-card) .feedback--old { display: none; }
+  /* The guess box takes the room of the smaller letters and the last song's news. */
+  .stage:has(.guess) .target { min-height: 120px; }
+  .stage:has(.guess) .target-others, .stage:has(.guess) .feedback--old { display: none; }
   .chain { overflow: visible; mask-image: none; padding-inline: var(--gutter); }
 }
 

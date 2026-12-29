@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from .dedup import find_duplicate_song
 from .phonetics import first_sound_for, get_first_sounds, get_last_sound, get_script_hints, sounds_match
 from .sarvam_client import LANGUAGE_LABELS, MY_TURN_TEMPLATES, SarvamClient, build_announcement_text
-from .songbank import Song
+from .songbank import Song, same_song
 
 AVATARS = ["🎤", "🥁", "🎸", "🎧", "🎶", "🪩", "🎹", "🔥", "🌟", "🪘"]
 AI_NAME = "Bulbul"
@@ -43,6 +43,9 @@ HINT_STEPS = ("cover", "clip", "title")  # what each hint shows, in order
 CLIP_LOADING_SECONDS = 2
 UNVERIFIED_POINTS = 5
 BEAT_AI_BONUS = 20
+GUESS_POINTS = 5  # a waiting friend named the song that was sung
+GUESS_TRY_POINTS = 1  # they didn't, but their song is on the list and fits the letter
+MAX_GUESS_LENGTH = 60
 
 
 def _gen_code(length: int = 5) -> str:
@@ -97,6 +100,9 @@ class Room:
     hint_song: Optional[Song] = None
     hint_swapped: Optional[Song] = None  # the song the player asked to change, once a turn
     seconds_kept: Optional[float] = None  # what was left on the clock when the player began singing
+    guesses: Dict[str, str] = field(default_factory=dict)  # by player id: what friends think this turn's song will be
+    guessed_songs: Dict[str, Optional[Song]] = field(default_factory=dict)  # the same guesses, if they are on the list
+    guesses_locked: bool = False
     passes_in_a_row: int = 0
     winner_id: Optional[str] = None
     busy: bool = False  # a turn is being checked: no other turn, pass or timeout may run
@@ -137,6 +143,8 @@ class Room:
         self.hints_used = 0
         self.hint_song = self.hint_swapped = None
         self.seconds_kept = None
+        self.guesses, self.guessed_songs = {}, {}
+        self.guesses_locked = False
         player = self.current_player
         # The opening song is untimed: any song will do, and it can take a while to choose.
         timed = bool(self.played_songs) and player and not player.is_ai and not self.winner_id
@@ -171,6 +179,9 @@ class Room:
             "turn_seconds": LEVEL_SECONDS[self.level],
             "singing": self.seconds_kept is not None,
             "hints_used": self.hints_used,
+            # Only who has guessed. What they guessed stays secret until the song is accepted.
+            "guessed": list(self.guesses),
+            "guesses_locked": self.guesses_locked,
             "win_score": WIN_SCORE,
             "winner": winner.to_dict() if winner else None,
         }
@@ -227,6 +238,7 @@ class GameManager:
         index = room.players.index(player)
         was_current = room.current_player is player
         room.players.remove(player)
+        room.guesses.pop(player.id, None)
         if not room.humans:
             self.rooms.pop(room.code, None)
             return
@@ -310,6 +322,8 @@ class GameManager:
         verdict = await self.sarvam.verify_real_song(cleaned, detected_language)
         heard["checks"] = verdict.get("checks")  # so the limits can be tuned on real lines
         if not verdict["is_real_song"]:
+            # Friends are about to hear a song that may well be tried again.
+            room.guesses_locked = True
             return self._reject(
                 room, player, "real_song", verdict.get("reason") or "That doesn't sound like a real song!", **heard
             )
@@ -363,6 +377,7 @@ class GameManager:
         })
         room.target_sound, room.last_word = last_sound, last_word
         room.passes_in_a_row = 0
+        guesses = self._score_guesses(room, title, line)
         if player.score >= WIN_SCORE:
             room.winner_id = player.id
         room.advance_turn()
@@ -393,10 +408,61 @@ class GameManager:
             language_code=language, language_label=LANGUAGE_LABELS.get(language, language),
             first_word=first_word, first_sound=first_sound, last_word=last_word, next_sound=last_sound,
             points_earned=points, unverified=unverified, announcement=announcement, performance=performance,
+            guesses=guesses,
             # Only a person is told what to sing next; on the AI's turn there is nobody to call.
             announcement_text=None if room.winner_id or not next_player or next_player.is_ai
             else (announcement or {}).get("text") or build_announcement_text(last_sound, next_player.language_code),
         )
+
+    # ---------- guessing ----------
+    def guess(self, room: Room, player: Player, text: str) -> Dict[str, Any]:
+        """A waiting friend says which song they think the singer will pick. They may change it until the singing ends."""
+        def no(message: str) -> Dict[str, Any]:
+            return {"ok": False, "message": message}
+
+        if room.winner_id or room.mode == "solo" or not room.target_sound:
+            return no("There is nothing to guess right now.")
+        if room.current_player is player:
+            return no("It's your turn to sing!")
+        if room.busy or room.guesses_locked:
+            return no("Too late, guesses are closed for this song.")
+        text = " ".join((text or "").split())[:MAX_GUESS_LENGTH]
+        first_sound, _ = first_sound_for(room.target_sound, text)
+        if not first_sound:
+            return no("Type the song's name in English letters.")
+        if not sounds_match(room.target_sound, first_sound):
+            return no(f"That starts with {first_sound}. The song has to start with {room.target_sound}.")
+        song = self._guessed_song(text)
+        is_dup, _, reason = find_duplicate_song(text, room.played_songs, song.title if song else None)
+        if is_dup:
+            return no(reason)
+        room.guesses[player.id] = song.title if song else text
+        room.guessed_songs[player.id] = song
+        return {"ok": True, "guess": room.guesses[player.id], "listed": bool(song)}
+
+    def _guessed_song(self, text: str) -> Optional[Song]:
+        return self.bank.find_title(text) or self.bank.identify(text)
+
+    def _score_guesses(self, room: Room, title: Optional[str], line: str) -> List[Dict[str, Any]]:
+        """Give friends their guess points. Guessing alone can't win: the last point has to be sung for."""
+        scored = []
+        for player in room.humans:
+            guess = room.guesses.get(player.id)
+            if not guess:
+                continue
+            song = room.guessed_songs.get(player.id)
+            if song and title:
+                right = song.title == title or same_song(song.title, title, line)
+            else:
+                right = same_song(guess, title, line)
+            points = GUESS_POINTS if right else GUESS_TRY_POINTS if song else 0
+            points = max(0, min(points, WIN_SCORE - 1 - player.score))
+            player.score += points
+            scored.append({
+                "player_id": player.id, "name": player.name, "avatar": player.avatar,
+                "guess": guess, "right": right, "points": points,
+            })
+        return sorted(scored, key=lambda g: not g["right"])
 
     async def _perform(
         self, room: Room, song: Song, next_sound: str
