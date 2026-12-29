@@ -90,6 +90,8 @@ The whole game is one Docker container. On [Render](https://render.com), choose 
 
 Run a single instance. Rooms are kept in memory, so two copies of the server wouldn't see each other's players.
 
+To protect your Sarvam credit, each player gets 4 quick tries and then one every 5 seconds, and the whole site checks at most 2,000 songs a day. Set `DAILY_SONG_LIMIT` to change the daily number, or to `0` for no cap.
+
 ## Add songs
 
 Songs live in [`backend/songs.txt`](backend/songs.txt), one per line under their language:
@@ -127,6 +129,7 @@ backend/
   songbank.py        finds songs, picks Bulbul's answers and hint songs
   sarvam_client.py   every call to Sarvam
   main.py            HTTP and WebSocket endpoints
+  limits.py          stops one person using up the Sarvam credit
 frontend/src/        React app
 tools/               scripts that find song clips and their last words
 ```
